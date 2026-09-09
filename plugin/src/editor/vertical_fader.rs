@@ -277,8 +277,15 @@ impl View for VerticalFader {
         // layout rounding could then put part of the visibly-drawn rim outside the actual
         // clickable rectangle, which is what made the outer edge of the dot unreliable to
         // grab/drag while its center always worked fine.
-        let handle_y = bounds.y + bounds.h * (1.0 - t);
         let handle_r = (bounds.w * 0.32).max(3.0);
+        // Inset the handle's travel by its own radius on each end, rather than letting its center
+        // reach the track's literal top/bottom edge: without this, at t=0/t=1 the drawn circle's
+        // center sits exactly on the widget's own bounds edge, so half the circle is drawn (and
+        // hoverable) outside those bounds - Vizia's hover hit-test only covers the actual bounds
+        // rectangle - which meant only the half of the dot facing back toward the center of the
+        // track ever highlighted on hover/drag near either extreme.
+        let travel_h = (bounds.h - 2.0 * handle_r).max(0.0);
+        let handle_y = bounds.y + handle_r + travel_h * (1.0 - t);
         let mut handle_color: vg::Color = cx.border_color().into();
         handle_color.set_alphaf(handle_color.a * opacity);
         let mut handle_path = vg::Path::new();

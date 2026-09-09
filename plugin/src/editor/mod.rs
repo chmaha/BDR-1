@@ -17,10 +17,11 @@ use noise_curve::{tick_positions, NoiseCurve, GR_AXIS_TICKS};
 use vertical_fader::VerticalFader;
 
 const WINDOW_WIDTH: u32 = 920;
-// Tuned so Auto mode's fixed-height content (header + 420px curve panel + global-controls +
-// auto-controls) leaves a bottom gap matching `.root`'s 20px `child-space` on the other three
-// sides - 700 undershot it (content ran into the bottom padding), 760 overshot it.
-const WINDOW_HEIGHT: u32 = 725;
+// Tuned so Auto mode's fixed-height content (header + 280px curve panel + the single combined
+// controls panel) leaves a bottom gap matching `.root`'s 20px `child-space` on the other three
+// sides. Manual mode's slider area (`.band-grid`, `height: 1s`) just flexes to fill whatever's
+// left of this same window height, so it needs no separate tuning.
+const WINDOW_HEIGHT: u32 = 553;
 
 /// "Nice" tick values for the dB axis columns flanking the band grid.
 const THRESHOLD_TICKS: [i32; 8] = [0, -20, -40, -60, -80, -100, -120, -140];
@@ -97,7 +98,6 @@ pub(crate) fn create(
                     move |cx, is_auto| {
                         if is_auto.get(cx) {
                             curve_with_axis(cx, gain_reduction_db.clone());
-                            global_controls(cx);
                             auto_controls(cx, reset_floor_requested.clone());
                         } else {
                             global_controls(cx);
@@ -109,7 +109,7 @@ pub(crate) fn create(
                             // `ScrollView` or the `manual_controls` HStack inside it: `ScrollView`
                             // reserves its own width for a scrollbar track, so a `width: 1s` box
                             // *inside* it ends up narrower than one that isn't - which is why this
-                            // panel used to be visibly narrower than `global-controls` above it.
+                            // panel used to be visibly narrower than `controls-panel` above it.
                             VStack::new(cx, |cx| {
                                 ScrollView::new(cx, 0.0, 0.0, false, true, move |cx| {
                                     manual_controls(
@@ -274,7 +274,7 @@ where
     .class("param-cell");
 }
 
-fn global_controls(cx: &mut Context) {
+fn global_controls_row(cx: &mut Context) {
     HStack::new(cx, |cx| {
         labeled_param(cx, "Low Freq", |p| &p.low_freq);
         labeled_param(cx, "High Freq", |p| &p.high_freq);
@@ -296,7 +296,15 @@ fn global_controls(cx: &mut Context) {
         labeled_param(cx, "Mix", |p| &p.mix);
         labeled_param(cx, "Output", |p| &p.output_gain);
     })
-    .class("global-controls");
+    .class("controls-row");
+}
+
+/// Manual mode's standalone box: just this one row, with its own border/background.
+fn global_controls(cx: &mut Context) {
+    VStack::new(cx, |cx| {
+        global_controls_row(cx);
+    })
+    .class("controls-panel");
 }
 
 /// Auto mode is meant to be hands-off, so this stays fairly sparse: an adaptiveness speed toggle,
@@ -304,7 +312,7 @@ fn global_controls(cx: &mut Context) {
 /// control for "how much to trust the detector", since the *amount* of correction to apply is a
 /// taste call no algorithm can correctly infer, even though the noise floor detection itself is
 /// fully automatic.
-fn auto_controls(cx: &mut Context, reset_floor_requested: Arc<AtomicBool>) {
+fn auto_controls_row(cx: &mut Context, reset_floor_requested: Arc<AtomicBool>) {
     HStack::new(cx, |cx| {
         VStack::new(cx, |cx| {
             // Blank spacer, not a "Slow" label: ParamButton already shows the param's own name.
@@ -325,7 +333,18 @@ fn auto_controls(cx: &mut Context, reset_floor_requested: Arc<AtomicBool>) {
         .class("param-cell");
         labeled_param(cx, "Sensitivity", |p| &p.sensitivity);
     })
-    .class("auto-controls");
+    .class("controls-row");
+}
+
+/// Auto mode combines both rows into a single boxed panel (rather than `global_controls` and a
+/// separate `auto_controls` box stacked below it) - two side-by-side rows sharing one
+/// border/background reads as one control surface instead of two disconnected ones.
+fn auto_controls(cx: &mut Context, reset_floor_requested: Arc<AtomicBool>) {
+    VStack::new(cx, |cx| {
+        global_controls_row(cx);
+        auto_controls_row(cx, reset_floor_requested);
+    })
+    .class("controls-panel");
 }
 
 /// A draggable control that nudges every band's Threshold (or Range) by the same amount at once,
@@ -487,13 +506,13 @@ fn db_axis(cx: &mut Context, values: &[i32], align_right: bool) {
 
 /// A tick-label axis meant to sit flush next to the band grid's faders, evenly spaced over the
 /// *fader's own travel*, not the whole column. A plain [`db_axis`] spread across the whole grid
-/// height doesn't line up: each `band-column` has a "Band N" title above its fader and a
-/// frequency label below, both of which eat into its height and push the actual fader down/in
-/// from the column's edges. This mirrors that exact skeleton (same classes, so the same heights)
-/// so its own tick column ends up covering precisely the same vertical span the real faders
-/// travel over, however that span happens to be sized. `heading` replaces the blank name-row
-/// spacer with a real label ("Threshold (dB)"/"Range (dB)"), since this row doesn't need to match
-/// anything else's width the way the per-band name labels do.
+/// height doesn't line up: each `band-column` has a frequency title above its fader, which eats
+/// into its height and pushes the actual fader down from the column's top edge. This mirrors that
+/// exact skeleton (same classes, so the same heights) so its own tick column ends up covering
+/// precisely the same vertical span the real faders travel over, however that span happens to be
+/// sized. `heading` replaces the blank name-row spacer with a real label ("Threshold (dB)"/"Range
+/// (dB)"), since this row doesn't need to match anything else's width the way the per-band name
+/// labels do.
 fn fader_axis_column(cx: &mut Context, values: &[i32], heading: &str, align_right: bool) {
     VStack::new(cx, |cx| {
         Label::new(cx, " ").class("band-label");
@@ -501,8 +520,6 @@ fn fader_axis_column(cx: &mut Context, values: &[i32], heading: &str, align_righ
         Label::new(cx, heading).class("fader-name-label");
 
         db_axis(cx, values, align_right);
-
-        Label::new(cx, " ").class("band-freq");
     })
     .class("axis-column");
 }
@@ -593,7 +610,7 @@ fn band_column(
     gr_range: BandMeterRange,
 ) {
     VStack::new(cx, |cx| {
-        Label::new(cx, &format!("Band {}", index + 1)).class("band-label");
+        Label::new(cx, &format_freq(low_edge_hz)).class("band-label");
 
         HStack::new(cx, |cx| {
             Label::new(cx, "Thres.").class("fader-name-label").width(Pixels(24.0));
@@ -647,8 +664,6 @@ fn band_column(
             .height(Percentage(100.0));
         })
         .class("fader-pair");
-
-        Label::new(cx, &format_freq(low_edge_hz)).class("band-freq");
     })
     .class("band-column");
 }

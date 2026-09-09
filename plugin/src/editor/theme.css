@@ -117,7 +117,7 @@ param-button.bypass:checked {
   border-radius: 14px;
   box-shadow: 0px 0px 26px 2px #5aa7ff30, 0px 8px 20px 0px #00000060;
   width: 1s;
-  height: 420px;
+  height: 280px;
   child-space: 8px;
   row-between: 4px;
 }
@@ -144,8 +144,9 @@ param-button.bypass:checked {
   color: #565f6e;
 }
 
-.global-controls,
-.auto-controls {
+/* The bordered/background box, shared by the standalone Manual-mode wrapper (one row) and the
+   combined Auto-mode wrapper (two rows - `row-between` only takes effect there). */
+.controls-panel {
   background-image: linear-gradient(180deg, #1b1f28, #14171e);
   border-color: #2b3140;
   border-width: 1px;
@@ -154,6 +155,13 @@ param-button.bypass:checked {
   height: auto;
   width: 1s;
   child-space: 16px;
+  row-between: 16px;
+}
+
+/* The actual param-cell row content, laid out inside `.controls-panel` above. */
+.controls-row {
+  height: auto;
+  width: 1s;
   col-between: 22px;
 }
 
@@ -275,8 +283,8 @@ param-slider .fill {
   child-bottom: 10px;
 }
 
-/* Same vertical box model as .band-column (title/fader/freq-label skeleton, padding, gaps), minus
-   the visible border/background - see `fader_axis_column` for why this needs to mirror it exactly. */
+/* Same vertical box model as .band-column (title/fader skeleton, padding, gaps), minus the
+   visible border/background - see `fader_axis_column` for why this needs to mirror it exactly. */
 .axis-column {
   width: auto;
   height: 1s;
@@ -314,13 +322,6 @@ param-slider .fill {
 .fader-name-label {
   font-size: 9;
   color: #6b7280;
-  child-left: 1s;
-  child-right: 1s;
-}
-
-.band-freq {
-  font-size: 10;
-  color: #7d8797;
   child-left: 1s;
   child-right: 1s;
 }
@@ -440,24 +441,27 @@ resize-handle {
   color: #ffffff;
 }
 
+/* Same style and size as the plain `param-button` element rule above (e.g. the "Slow" toggle it
+   sits next to), since this is a plain `Label`, not a `ParamButton`, and so doesn't pick up that
+   tag-name rule on its own. */
 .reset-button {
-  background-image: linear-gradient(180deg, #3a2f1e, #2a2216);
-  border-color: #6b5730;
+  background-image: linear-gradient(180deg, #262b37, #1a1e28);
+  border-color: #333a4a;
   border-width: 1px;
-  border-radius: 11px;
-  color: #f0c987;
-  height: 22px;
-  width: 92px;
-  font-weight: bold;
+  border-radius: 15px;
+  color: #9aa4b2;
+  height: 30px;
+  width: auto;
   child-space: 1s;
-  transition: border-color 120ms, box-shadow 120ms;
+  child-left: 16px;
+  child-right: 16px;
+  transition: background-color 120ms, border-color 120ms;
 }
 
 .reset-button:hover {
-  border-color: #f0c987;
-  box-shadow: 0px 0px 10px 0px #f0c98750;
+  border-color: #5aa7ff;
 }
 
 .reset-button:active {
-  background-image: linear-gradient(180deg, #4a3a1e, #332816);
+  background-image: linear-gradient(180deg, #16283f, #0f1c30);
 }
