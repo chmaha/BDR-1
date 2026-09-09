@@ -17,12 +17,10 @@ use noise_curve::{tick_positions, NoiseCurve, GR_AXIS_TICKS};
 use vertical_fader::VerticalFader;
 
 const WINDOW_WIDTH: u32 = 920;
-// Auto mode's content (header + fixed 420px curve panel + global-controls + auto-controls, each
-// separated by `row-between`, all inside `.root`'s 20px `child-space`) adds up to slightly more
-// than the old 700px default, which was silently eating into the bottom padding - the panel
-// looked flush against the window edge instead of matching the left/right margins. Tall enough
-// now to leave genuine breathing room there too.
-const WINDOW_HEIGHT: u32 = 760;
+// Tuned so Auto mode's fixed-height content (header + 420px curve panel + global-controls +
+// auto-controls) leaves a bottom gap matching `.root`'s 20px `child-space` on the other three
+// sides - 700 undershot it (content ran into the bottom padding), 760 overshot it.
+const WINDOW_HEIGHT: u32 = 725;
 
 /// "Nice" tick values for the dB axis columns flanking the band grid.
 const THRESHOLD_TICKS: [i32; 8] = [0, -20, -40, -60, -80, -100, -120, -140];
@@ -107,16 +105,24 @@ pub(crate) fn create(
                             let live_level_db = live_level_db.clone();
                             let level_range = level_range.clone();
                             let gr_range = gr_range.clone();
-                            ScrollView::new(cx, 0.0, 0.0, false, true, move |cx| {
-                                manual_controls(
-                                    cx,
-                                    gain_reduction_db,
-                                    live_level_db,
-                                    level_range,
-                                    gr_range,
-                                );
+                            // The bordered/background box lives on this outer wrapper, not on
+                            // `ScrollView` or the `manual_controls` HStack inside it: `ScrollView`
+                            // reserves its own width for a scrollbar track, so a `width: 1s` box
+                            // *inside* it ends up narrower than one that isn't - which is why this
+                            // panel used to be visibly narrower than `global-controls` above it.
+                            VStack::new(cx, |cx| {
+                                ScrollView::new(cx, 0.0, 0.0, false, true, move |cx| {
+                                    manual_controls(
+                                        cx,
+                                        gain_reduction_db,
+                                        live_level_db,
+                                        level_range,
+                                        gr_range,
+                                    );
+                                })
+                                .class("band-scroll");
                             })
-                            .class("band-scroll");
+                            .class("band-grid");
                         }
                     },
                 );
@@ -146,7 +152,7 @@ pub(crate) fn create(
 fn curve_with_axis(cx: &mut Context, gain_reduction_db: Arc<[AtomicU32; NUM_PROCESSED_BANDS]>) {
     VStack::new(cx, |cx| {
         HStack::new(cx, |cx| {
-            db_axis(cx, &GR_AXIS_TICKS);
+            db_axis(cx, &GR_AXIS_TICKS, true);
 
             ZStack::new(cx, |cx| {
                 NoiseCurve::new(cx, Data::params.get(cx), gain_reduction_db)
@@ -466,34 +472,35 @@ impl View for NudgeDrag {
     }
 }
 
-fn db_axis(cx: &mut Context, values: &[i32]) {
+/// `align_right`: whether the tick numbers should hug the right edge of the (possibly wider than
+/// they need, e.g. to fit a heading above) column, rather than sit centered - so they land close
+/// to whatever they're labeling on that side, instead of floating in the middle of the gap.
+fn db_axis(cx: &mut Context, values: &[i32], align_right: bool) {
     VStack::new(cx, |cx| {
         for v in values {
             Label::new(cx, &v.to_string()).class("fader-axis-tick");
         }
     })
-    .class("fader-axis");
+    .class("fader-axis")
+    .class(if align_right { "align-right" } else { "align-left" });
 }
 
 /// A tick-label axis meant to sit flush next to the band grid's faders, evenly spaced over the
 /// *fader's own travel*, not the whole column. A plain [`db_axis`] spread across the whole grid
 /// height doesn't line up: each `band-column` has a "Band N" title above its fader and a
 /// frequency label below, both of which eat into its height and push the actual fader down/in
-/// from the column's edges. This mirrors that exact skeleton with invisible (blank-text, same
-/// classes) spacers so its own tick column ends up covering precisely the same vertical span the
-/// real faders travel over, however that span happens to be sized.
-fn fader_axis_column(cx: &mut Context, values: &[i32]) {
+/// from the column's edges. This mirrors that exact skeleton (same classes, so the same heights)
+/// so its own tick column ends up covering precisely the same vertical span the real faders
+/// travel over, however that span happens to be sized. `heading` replaces the blank name-row
+/// spacer with a real label ("Threshold (dB)"/"Range (dB)"), since this row doesn't need to match
+/// anything else's width the way the per-band name labels do.
+fn fader_axis_column(cx: &mut Context, values: &[i32], heading: &str, align_right: bool) {
     VStack::new(cx, |cx| {
         Label::new(cx, " ").class("band-label");
 
-        HStack::new(cx, |cx| {
-            VStack::new(cx, |cx| {
-                Label::new(cx, " ").class("fader-name-label");
-                db_axis(cx, values);
-            })
-            .class("fader-slot");
-        })
-        .class("fader-pair");
+        Label::new(cx, heading).class("fader-name-label");
+
+        db_axis(cx, values, align_right);
 
         Label::new(cx, " ").class("band-freq");
     })
@@ -514,7 +521,7 @@ fn manual_controls(
         })
         .class("nudge-column");
 
-        fader_axis_column(cx, &THRESHOLD_TICKS);
+        fader_axis_column(cx, &THRESHOLD_TICKS, "Threshold (dB)", true);
 
         Binding::new(
             cx,
@@ -536,7 +543,7 @@ fn manual_controls(
             },
         );
 
-        fader_axis_column(cx, &RANGE_TICKS);
+        fader_axis_column(cx, &RANGE_TICKS, "Range (dB)", false);
 
         VStack::new(cx, |cx| {
             Label::new(cx, "All").class("param-label");
@@ -544,7 +551,7 @@ fn manual_controls(
         })
         .class("nudge-column");
     })
-    .class("band-grid");
+    .class("band-row");
 }
 
 /// One reference frequency label per band: `NUM_PROCESSED_BANDS` points evenly spaced in
@@ -589,41 +596,45 @@ fn band_column(
         Label::new(cx, &format!("Band {}", index + 1)).class("band-label");
 
         HStack::new(cx, |cx| {
-            VStack::new(cx, |cx| {
-                Label::new(cx, "Thres.").class("fader-name-label");
-                VerticalFader::new(
-                    cx,
-                    Data::params,
-                    move |p: &Arc<Bdr1Params>| &p.bands[index].threshold,
-                    level_range.min.clone(),
-                    level_range.max.clone(),
-                    live_level_db.clone(),
-                    false,
-                    index,
-                )
-                .class("vertical-fader")
-                .width(Pixels(24.0))
-                .height(Stretch(1.0));
-            })
-            .class("fader-slot");
+            Label::new(cx, "Thres.").class("fader-name-label").width(Pixels(24.0));
+            Label::new(cx, "Range").class("fader-name-label").width(Pixels(24.0));
+        })
+        .class("fader-name-row");
 
-            VStack::new(cx, |cx| {
-                Label::new(cx, "Range").class("fader-name-label");
-                VerticalFader::new(
-                    cx,
-                    Data::params,
-                    move |p: &Arc<Bdr1Params>| &p.bands[index].range,
-                    gr_range.min.clone(),
-                    gr_range.max.clone(),
-                    gain_reduction_db.clone(),
-                    true,
-                    index,
-                )
-                .class("vertical-fader")
-                .width(Pixels(24.0))
-                .height(Stretch(1.0));
-            })
-            .class("fader-slot");
+        // Deliberately flat: `VerticalFader` sits directly in `fader-pair` with no wrapping
+        // per-column `VStack` (that was tried, to attach the "Thres."/"Range" labels right above
+        // each fader, but it broke drag/click hit-testing down to roughly the handle's own
+        // painted circle instead of the fader's full height - nesting `height: Stretch(1.0)`
+        // another level down through an `auto`-width `VStack` didn't propagate the way `1s` does
+        // one level up. The name labels now live in their own row above instead.
+        HStack::new(cx, |cx| {
+            VerticalFader::new(
+                cx,
+                Data::params,
+                move |p: &Arc<Bdr1Params>| &p.bands[index].threshold,
+                level_range.min.clone(),
+                level_range.max.clone(),
+                live_level_db.clone(),
+                false,
+                index,
+            )
+            .class("vertical-fader")
+            .width(Pixels(24.0))
+            .height(Stretch(1.0));
+
+            VerticalFader::new(
+                cx,
+                Data::params,
+                move |p: &Arc<Bdr1Params>| &p.bands[index].range,
+                gr_range.min.clone(),
+                gr_range.max.clone(),
+                gain_reduction_db.clone(),
+                true,
+                index,
+            )
+            .class("vertical-fader")
+            .width(Pixels(24.0))
+            .height(Stretch(1.0));
         })
         .class("fader-pair");
 

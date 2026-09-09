@@ -271,8 +271,14 @@ impl View for VerticalFader {
 
         // The draggable dot/handle itself - deliberately no fill trailing it back to an origin.
         // The only fill on the track is the meter above; the handle just marks the set value.
+        //
+        // Deliberately well short of half the hit box's own width (was `0.46`, i.e. a circle
+        // filling ~92% of the widget's width with only ~1px of margin either side): any sub-pixel
+        // layout rounding could then put part of the visibly-drawn rim outside the actual
+        // clickable rectangle, which is what made the outer edge of the dot unreliable to
+        // grab/drag while its center always worked fine.
         let handle_y = bounds.y + bounds.h * (1.0 - t);
-        let handle_r = (bounds.w * 0.46).max(3.0);
+        let handle_r = (bounds.w * 0.32).max(3.0);
         let mut handle_color: vg::Color = cx.border_color().into();
         handle_color.set_alphaf(handle_color.a * opacity);
         let mut handle_path = vg::Path::new();
