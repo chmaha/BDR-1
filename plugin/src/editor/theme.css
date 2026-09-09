@@ -1,0 +1,440 @@
+.root {
+  background-image: linear-gradient(180deg, #1a1d26, #0c0e13);
+  width: 100%;
+  height: 100%;
+  child-space: 20px;
+  row-between: 16px;
+}
+
+.header {
+  height: auto;
+  col-between: 1s;
+}
+
+.title-block {
+  width: auto;
+  height: auto;
+  col-between: 12px;
+}
+
+.title {
+  font-size: 34;
+  color: #f4f7fa;
+}
+
+.subtitle {
+  font-size: 12;
+  color: #6b7280;
+  bottom: 6px;
+}
+
+.header-buttons {
+  width: auto;
+  height: auto;
+  col-between: 10px;
+  child-top: 1s;
+  child-bottom: 1s;
+}
+
+param-button {
+  background-image: linear-gradient(180deg, #262b37, #1a1e28);
+  border-color: #333a4a;
+  border-width: 1px;
+  border-radius: 15px;
+  color: #9aa4b2;
+  height: 30px;
+  width: auto;
+  child-space: 1s;
+  child-left: 16px;
+  child-right: 16px;
+  transition: background-color 120ms, border-color 120ms;
+}
+
+param-button:hover {
+  border-color: #5aa7ff;
+}
+
+param-button:checked {
+  background-image: linear-gradient(180deg, #16283f, #0f1c30);
+  border-color: #5aa7ff;
+  color: #bfe0ff;
+  box-shadow: 0px 0px 12px 0px #5aa7ff60;
+}
+
+param-button.bypass:checked {
+  background-image: linear-gradient(180deg, #482020, #331414);
+  border-color: #e57373;
+  color: #ffb3b3;
+  box-shadow: 0px 0px 12px 0px #e5737360;
+}
+
+.mode-button {
+  background-image: linear-gradient(180deg, #3a2f1e, #2a2216);
+  border-color: #6b5730;
+  border-width: 1px;
+  border-radius: 15px;
+  color: #f0c987;
+  height: 30px;
+  width: 92px;
+  font-weight: bold;
+  child-space: 1s;
+  transition: background-color 120ms, border-color 120ms;
+}
+
+.mode-button:hover {
+  border-color: #f0c987;
+}
+
+.mode-button.checked {
+  background-image: linear-gradient(180deg, #16283f, #0f1c30);
+  border-color: #5aa7ff;
+  color: #bfe0ff;
+  box-shadow: 0px 0px 14px 0px #5aa7ff70;
+}
+
+.noise-curve {
+  color: #6b7280;
+  border-color: #5aa7ff;
+}
+
+.curve-row {
+  width: 1s;
+  height: 1s;
+  col-between: 8px;
+}
+
+.curve-plot {
+  width: 1s;
+  height: 1s;
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.curve-panel {
+  background-image: linear-gradient(180deg, #1b1f28, #12151b);
+  border-color: #5aa7ff;
+  border-width: 1px;
+  border-radius: 14px;
+  box-shadow: 0px 0px 26px 2px #5aa7ff30, 0px 8px 20px 0px #00000060;
+  width: 1s;
+  height: 420px;
+  child-space: 8px;
+  row-between: 4px;
+}
+
+.curve-heading {
+  position-type: self-directed;
+  font-size: 11;
+  font-weight: bold;
+  color: #6b7280;
+  top: 12px;
+  left: 16px;
+}
+
+.axis-row {
+  width: 1s;
+  height: 20px;
+  col-between: 1s;
+  child-left: 1s;
+  child-right: 1s;
+}
+
+.axis-tick {
+  font-size: 10;
+  color: #565f6e;
+}
+
+.global-controls,
+.auto-controls {
+  background-image: linear-gradient(180deg, #1b1f28, #14171e);
+  border-color: #2b3140;
+  border-width: 1px;
+  border-radius: 14px;
+  box-shadow: 0px 6px 16px 0px #00000050;
+  height: auto;
+  width: 1s;
+  child-space: 16px;
+  col-between: 22px;
+}
+
+.param-cell {
+  width: auto;
+  height: auto;
+  row-between: 6px;
+  child-left: 1s;
+  child-right: 1s;
+}
+
+.param-label {
+  font-size: 11;
+  color: #8891a1;
+  child-left: 1s;
+  child-right: 1s;
+}
+
+param-slider {
+  width: 92px;
+  height: 26px;
+  background-image: linear-gradient(180deg, #2a3140, #333c4d);
+  border-color: #4a5468;
+  border-width: 1px;
+  border-radius: 6px;
+  color: #eef2f6;
+  font-size: 11;
+}
+
+param-slider:hover {
+  border-color: #5aa7ff;
+}
+
+param-slider .fill {
+  background-image: linear-gradient(90deg, #3f74c9, #5aa7ff);
+}
+
+.band-scroll {
+  width: 1s;
+  height: 1s;
+}
+
+.band-grid {
+  background-image: linear-gradient(180deg, #1b1f28, #14171e);
+  border-color: #2b3140;
+  border-width: 1px;
+  border-radius: 14px;
+  box-shadow: 0px 6px 16px 0px #00000050;
+  height: 1s;
+  width: 1s;
+  child-space: 14px;
+  col-between: 10px;
+}
+
+.nudge-column {
+  width: auto;
+  height: 1s;
+  row-between: 8px;
+  child-left: 1s;
+  child-right: 1s;
+}
+
+.nudge-drag {
+  width: 26px;
+  height: 1s;
+  border-color: #f0c987;
+  cursor: row-resize;
+}
+
+.nudge-drag-compact {
+  width: 30px;
+  height: 22px;
+  border-color: #f0c987;
+  cursor: row-resize;
+}
+
+.fader-axis {
+  width: auto;
+  height: 1s;
+  row-between: 1s;
+  child-left: 1s;
+  child-right: 1s;
+}
+
+.fader-axis-tick {
+  font-size: 9;
+  color: #6b7280;
+}
+
+.band-column {
+  width: 1s;
+  height: 1s;
+  row-between: 8px;
+  child-left: 1s;
+  child-right: 1s;
+  border-color: #232834;
+  border-width: 1px;
+  border-radius: 10px;
+  child-top: 10px;
+  child-bottom: 10px;
+}
+
+/* Same vertical box model as .band-column (title/fader/freq-label skeleton, padding, gaps), minus
+   the visible border/background - see `fader_axis_column` for why this needs to mirror it exactly. */
+.axis-column {
+  width: auto;
+  height: 1s;
+  row-between: 8px;
+  child-top: 10px;
+  child-bottom: 10px;
+}
+
+.band-label {
+  font-size: 13;
+  font-weight: bold;
+  color: #eef2f6;
+  child-left: 1s;
+  child-right: 1s;
+}
+
+.fader-pair {
+  width: auto;
+  height: 1s;
+  col-between: 10px;
+  child-left: 1s;
+  child-right: 1s;
+}
+
+.fader-slot {
+  width: auto;
+  height: 1s;
+  row-between: 4px;
+  child-left: 1s;
+  child-right: 1s;
+}
+
+.fader-name-label {
+  font-size: 9;
+  color: #6b7280;
+}
+
+.band-freq {
+  font-size: 10;
+  color: #7d8797;
+  child-left: 1s;
+  child-right: 1s;
+}
+
+/* VerticalFader paints itself entirely by hand (see vertical_fader.rs), so box-model properties
+   like border-width/radius/background-image have no effect here - only the raw color values are
+   read, as: background-color = track, border-color = fill + handle, selection-color = the
+   min/max meter highlight. */
+.vertical-fader {
+  background-color: #262b37;
+  border-color: #5aa7ff;
+  /* Hold (min/max recently seen) vs. live (instantaneous) meter colors: darker/muted for the
+     hold extent, lighter/brighter for the live marker drawn on top of it. */
+  selection-color: #1f6b40c0;
+  caret-color: #8CF5B8;
+  /* Range only: boost color (past the `0 dB` origin, toward `+6`), red to read as distinct from
+     the green reduction fill. */
+  outline-color: #e05a5a;
+}
+
+.vertical-fader:hover {
+  border-color: #7fc0ff;
+}
+
+resize-handle {
+  background-color: #2b3140;
+}
+
+.about-toggle {
+  width: 26px;
+  height: 26px;
+  border-radius: 13px;
+  background-image: linear-gradient(180deg, #262b37, #1a1e28);
+  border-color: #333a4a;
+  border-width: 1px;
+  color: #8891a1;
+  font-style: italic;
+  font-weight: bold;
+  child-space: 1s;
+  transition: border-color 120ms, color 120ms;
+}
+
+.about-toggle:hover {
+  border-color: #5aa7ff;
+  color: #a9d4ff;
+}
+
+.about-overlay {
+  position-type: self-directed;
+  space: 0px;
+  width: 100%;
+  height: 100%;
+}
+
+.about-backdrop {
+  background-color: #000000ad;
+  width: 100%;
+  height: 100%;
+}
+
+.about-card {
+  background-image: linear-gradient(180deg, #1f232d, #15181f);
+  border-color: #5aa7ff;
+  border-width: 1px;
+  border-radius: 16px;
+  box-shadow: 0px 0px 40px 4px #5aa7ff40, 0px 20px 40px 0px #00000070;
+  width: 340px;
+  height: auto;
+  child-space: 26px;
+  row-between: 7px;
+  child-left: 1s;
+  child-right: 1s;
+  space: 1s;
+}
+
+.about-title {
+  font-size: 30;
+  color: #f4f7fa;
+  child-left: 1s;
+  child-right: 1s;
+}
+
+.about-subtitle {
+  font-size: 12;
+  color: #6b7280;
+  child-left: 1s;
+  child-right: 1s;
+  bottom: 10px;
+}
+
+.about-line {
+  font-size: 12;
+  color: #9aa4b2;
+  child-left: 1s;
+  child-right: 1s;
+}
+
+.about-copyright {
+  font-size: 10;
+  color: #565f6e;
+  child-left: 1s;
+  child-right: 1s;
+  top: 6px;
+  bottom: 6px;
+}
+
+.about-close {
+  top: 18px;
+  font-size: 12;
+  font-weight: bold;
+  color: #a9d4ff;
+  child-left: 1s;
+  child-right: 1s;
+}
+
+.about-close:hover {
+  color: #ffffff;
+}
+
+.reset-button {
+  background-image: linear-gradient(180deg, #3a2f1e, #2a2216);
+  border-color: #6b5730;
+  border-width: 1px;
+  border-radius: 11px;
+  color: #f0c987;
+  height: 22px;
+  width: 92px;
+  font-weight: bold;
+  child-space: 1s;
+  transition: border-color 120ms, box-shadow 120ms;
+}
+
+.reset-button:hover {
+  border-color: #f0c987;
+  box-shadow: 0px 0px 10px 0px #f0c98750;
+}
+
+.reset-button:active {
+  background-image: linear-gradient(180deg, #4a3a1e, #332816);
+}
