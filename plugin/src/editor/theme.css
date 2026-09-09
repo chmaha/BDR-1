@@ -87,7 +87,8 @@ param-button.bypass:checked {
 }
 
 /* Compact and always visible above the band grid now (not a full Auto-mode-only centerpiece
-   anymore), so it's sized to leave most of the window for the per-band sliders below it. */
+   anymore), so it's sized to leave most of the window for the per-band sliders below it. `160px`,
+   not `140px`: 20px taller to fit `.curve-heading` as a genuine third row (see below). */
 .curve-panel {
   background-image: linear-gradient(180deg, #1b1f28, #12151b);
   border-color: #5aa7ff;
@@ -95,18 +96,25 @@ param-button.bypass:checked {
   border-radius: 14px;
   box-shadow: 0px 0px 26px 2px #5aa7ff30, 0px 8px 20px 0px #00000060;
   width: 1s;
-  height: 140px;
+  height: 160px;
   child-space: 8px;
   row-between: 4px;
 }
 
+/* A plain, normal-flow row under the frequency axis - not a `position-type: self-directed`
+   overlay on the curve. That was tried (this is the same problem `curve_with_axis` used to
+   document for the axis-tick row): `bottom` resolves against the wrong frame of reference in
+   this Vizia fork, and even a computed `top` landed wrong once actually checked against the real
+   window. Plain flow can't get this wrong - `child-right: 1s` just left-aligns the text within
+   the row instead of centering it. */
 .curve-heading {
-  position-type: self-directed;
+  width: 1s;
+  height: auto;
   font-size: 11;
   font-weight: bold;
   color: #6b7280;
-  top: 12px;
-  left: 16px;
+  child-left: 0px;
+  child-right: 1s;
 }
 
 .axis-row {

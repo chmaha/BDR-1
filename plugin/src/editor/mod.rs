@@ -21,11 +21,13 @@ use vertical_fader::VerticalFader;
 // right edge instead of staying inside the controls panel.
 const WINDOW_WIDTH: u32 = 1040;
 // There's only one layout now (no more alternate Auto/Manual view heights to budget for): header
-// + 140px curve panel + controls panel (always both rows now, so toggling `adaptive` never
+// + 160px curve panel + controls panel (always both rows now, so toggling `adaptive` never
 // resizes it) are all fixed, and the band grid (`.band-grid`, `height: 1s`) just flexes to fill
 // whatever's left of this window height. Raised from 553 to roughly double the slider area's own
-// share of that leftover space.
-const WINDOW_HEIGHT: u32 = 813;
+// share of that leftover space, then +20 again to match `.curve-panel` growing from 140 to 160px
+// (its own "GAIN REDUCTION" heading became a real third row instead of an overlay) without
+// eating into the slider area.
+const WINDOW_HEIGHT: u32 = 833;
 
 /// "Nice" tick values for the dB axis columns flanking the band grid.
 const THRESHOLD_TICKS: [i32; 8] = [0, -20, -40, -60, -80, -100, -120, -140];
@@ -146,17 +148,9 @@ fn curve_with_axis(cx: &mut Context, gain_reduction_db: Arc<[AtomicU32; NUM_PROC
         HStack::new(cx, |cx| {
             db_axis(cx, &GR_AXIS_TICKS, true);
 
-            ZStack::new(cx, |cx| {
-                NoiseCurve::new(cx, Data::params.get(cx), gain_reduction_db)
-                    .class("noise-curve")
-                    .width(Percentage(100.0))
-                    .height(Percentage(100.0));
-
-                Label::new(cx, "GAIN REDUCTION")
-                    .class("curve-heading")
-                    .hoverable(false);
-            })
-            .class("curve-plot");
+            NoiseCurve::new(cx, Data::params.get(cx), gain_reduction_db)
+                .class("noise-curve")
+                .class("curve-plot");
         })
         .class("curve-row");
 
@@ -166,6 +160,14 @@ fn curve_with_axis(cx: &mut Context, gain_reduction_db: Arc<[AtomicU32; NUM_PROC
             }
         })
         .class("axis-row");
+
+        // A genuinely separate row placed *after* the frequency axis, in normal top-to-bottom
+        // flow - not a `position-type: self-directed` overlay on the curve itself. That was
+        // tried (see the note this function used to carry about the axis-tick row hitting the
+        // exact same problem): `bottom` resolves against the wrong frame of reference in this
+        // Vizia fork, so a self-directed heading kept landing somewhere other than the bottom-left
+        // corner it was meant for. Plain document flow can't get this wrong.
+        Label::new(cx, "GAIN REDUCTION").class("curve-heading").hoverable(false);
     })
     .class("curve-panel");
 }

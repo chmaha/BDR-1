@@ -1,6 +1,7 @@
 //! A compact, always-visible ribbon across the spectrum showing how much gain reduction is
 //! currently being applied in each band. Full height (top) means "open" (0 dB reduction); the
-//! ribbon dips down wherever noise is being removed.
+//! ribbon dips down wherever noise is being removed - and isn't drawn at all while nothing is,
+//! rather than sitting there as a static flat line across the top of the panel.
 //!
 //! The frequency axis is a *fixed* 20 Hz - 20 kHz scale, deliberately not tied to the current
 //! Low/High Freq range: a moving axis makes it impossible to build a stable mental map of where
@@ -169,27 +170,36 @@ impl View for NoiseCurve {
             canvas.stroke_path(&line, &grid_paint);
         }
 
-        // Fill from the top edge down to the curve. Single continuous subpath: top-left -> down
-        // to the curve's start -> along the curve -> up to top-right -> closed back to top-left.
-        let mut fill_path = vg::Path::new();
-        fill_path.move_to(bounds.x, bounds.y);
-        fill_path.line_to(screen_points[0].0, screen_points[0].1);
-        append_smooth_curve(&mut fill_path, &screen_points);
-        fill_path.line_to(bounds.x + bounds.w, bounds.y);
-        fill_path.close();
+        // Skip the fill/stroke entirely when nothing is currently being reduced anywhere: with
+        // every point flat at `0 dB`, they'd draw as a static horizontal line doing nothing but
+        // sitting there - not informative, and not needed for the panel to read as "a graph"
+        // (gridlines already give it that structure). Only worth drawing once there's an actual
+        // dip to show.
+        let has_reduction = norm_points.iter().any(|&(_, y)| y > 0.001);
+        if has_reduction {
+            // Fill from the top edge down to the curve. Single continuous subpath: top-left ->
+            // down to the curve's start -> along the curve -> up to top-right -> closed back to
+            // top-left.
+            let mut fill_path = vg::Path::new();
+            fill_path.move_to(bounds.x, bounds.y);
+            fill_path.line_to(screen_points[0].0, screen_points[0].1);
+            append_smooth_curve(&mut fill_path, &screen_points);
+            fill_path.line_to(bounds.x + bounds.w, bounds.y);
+            fill_path.close();
 
-        let mut fill_color: vg::Color = cx.border_color().into();
-        fill_color.set_alphaf(fill_color.a * opacity * 0.35);
-        canvas.fill_path(&fill_path, &vg::Paint::color(fill_color));
+            let mut fill_color: vg::Color = cx.border_color().into();
+            fill_color.set_alphaf(fill_color.a * opacity * 0.35);
+            canvas.fill_path(&fill_path, &vg::Paint::color(fill_color));
 
-        // Stroke the curve itself.
-        let mut stroke_path = vg::Path::new();
-        add_smooth_line(&mut stroke_path, &screen_points);
+            // Stroke the curve itself.
+            let mut stroke_path = vg::Path::new();
+            add_smooth_line(&mut stroke_path, &screen_points);
 
-        let mut stroke_color: vg::Color = cx.border_color().into();
-        stroke_color.set_alphaf(stroke_color.a * opacity);
-        let mut paint = vg::Paint::color(stroke_color);
-        paint.set_line_width(2.0);
-        canvas.stroke_path(&stroke_path, &paint);
+            let mut stroke_color: vg::Color = cx.border_color().into();
+            stroke_color.set_alphaf(stroke_color.a * opacity);
+            let mut paint = vg::Paint::color(stroke_color);
+            paint.set_line_width(2.0);
+            canvas.stroke_path(&stroke_path, &paint);
+        }
     }
 }
