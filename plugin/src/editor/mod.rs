@@ -607,6 +607,16 @@ fn band_column(
         // painted circle instead of the fader's full height - nesting `height: Stretch(1.0)`
         // another level down through an `auto`-width `VStack` didn't propagate the way `1s` does
         // one level up. The name labels now live in their own row above instead.
+        //
+        // `height(Percentage(100.0))` here, not `Stretch(1.0)`: `Stretch` is a *cross-axis*
+        // request for a child of this `HStack` (whose main axis is horizontal), and for a custom,
+        // childless `View` that never resolved reliably - the actual layout/hit-test height ended
+        // up hugging something close to the handle's own size rather than the full row, which is
+        // why hovering (and, less consistently, dragging) only worked near wherever the dot
+        // happened to currently be instead of anywhere along the track. `Percentage` resolves
+        // directly against the parent's already-known height instead of going through stretch's
+        // flexible-space distribution, which is what `NoiseCurve` already relies on successfully
+        // elsewhere in this file.
         HStack::new(cx, |cx| {
             VerticalFader::new(
                 cx,
@@ -620,7 +630,7 @@ fn band_column(
             )
             .class("vertical-fader")
             .width(Pixels(24.0))
-            .height(Stretch(1.0));
+            .height(Percentage(100.0));
 
             VerticalFader::new(
                 cx,
@@ -634,7 +644,7 @@ fn band_column(
             )
             .class("vertical-fader")
             .width(Pixels(24.0))
-            .height(Stretch(1.0));
+            .height(Percentage(100.0));
         })
         .class("fader-pair");
 
