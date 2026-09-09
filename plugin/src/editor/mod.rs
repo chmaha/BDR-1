@@ -11,21 +11,29 @@ mod noise_curve;
 mod vertical_fader;
 
 use crate::crossover::NUM_PROCESSED_BANDS;
-use crate::params::{Bdr1Params, RANGE_LIMITS, THRESHOLD_LIMITS};
+use crate::params::{Bdr1Params, BIAS_LIMITS, RANGE_LIMITS, THRESHOLD_LIMITS};
 use crate::BandMeterRange;
 use noise_curve::{tick_positions, NoiseCurve, GR_AXIS_TICKS};
 use vertical_fader::VerticalFader;
 
-const WINDOW_WIDTH: u32 = 920;
-// Tuned so Auto mode's fixed-height content (header + 280px curve panel + the single combined
-// controls panel) leaves a bottom gap matching `.root`'s 20px `child-space` on the other three
-// sides. Manual mode's slider area (`.band-grid`, `height: 1s`) just flexes to fill whatever's
-// left of this same window height, so it needs no separate tuning.
-const WINDOW_HEIGHT: u32 = 553;
+// Widened from the original 920px: `global_controls_row`'s "Adaptive" cell is a 9th cell on a row
+// that was already sized to exactly fit 8, so without the extra width it runs past the window's
+// right edge instead of staying inside the controls panel.
+const WINDOW_WIDTH: u32 = 1040;
+// There's only one layout now (no more alternate Auto/Manual view heights to budget for): header
+// + 140px curve panel + controls panel (always both rows now, so toggling `adaptive` never
+// resizes it) are all fixed, and the band grid (`.band-grid`, `height: 1s`) just flexes to fill
+// whatever's left of this window height. Raised from 553 to roughly double the slider area's own
+// share of that leftover space.
+const WINDOW_HEIGHT: u32 = 813;
 
 /// "Nice" tick values for the dB axis columns flanking the band grid.
 const THRESHOLD_TICKS: [i32; 8] = [0, -20, -40, -60, -80, -100, -120, -140];
 const RANGE_TICKS: [i32; 6] = [6, 0, -6, -12, -18, -24];
+/// Its own clean, zero-centered tick set (not a shift of [`THRESHOLD_TICKS`]) - shown instead of
+/// it whenever `adaptive` is on, matching [`BIAS_LIMITS`]'s own symmetric range exactly, so both
+/// ends of the axis line up with the fader's actual travel.
+const BIAS_TICKS: [i32; 7] = [24, 16, 8, 0, -8, -16, -24];
 
 #[derive(Debug)]
 enum AppEvent {
@@ -80,52 +88,36 @@ pub(crate) fn create(
         }
         .build(cx);
 
-        let reset_floor_requested = reset_floor_requested.clone();
-        let level_range = level_range.clone();
-        let gr_range = gr_range.clone();
         ZStack::new(cx, |cx| {
             VStack::new(cx, |cx| {
                 header(cx);
 
-                let gain_reduction_db = gain_reduction_db.clone();
-                let live_level_db = live_level_db.clone();
-                let reset_floor_requested = reset_floor_requested.clone();
-                let level_range = level_range.clone();
-                let gr_range = gr_range.clone();
-                Binding::new(
-                    cx,
-                    Data::params.map(|p| p.auto_mode.value()),
-                    move |cx, is_auto| {
-                        if is_auto.get(cx) {
-                            curve_with_axis(cx, gain_reduction_db.clone());
-                            auto_controls(cx, reset_floor_requested.clone());
-                        } else {
-                            global_controls(cx);
-                            let gain_reduction_db = gain_reduction_db.clone();
-                            let live_level_db = live_level_db.clone();
-                            let level_range = level_range.clone();
-                            let gr_range = gr_range.clone();
-                            // The bordered/background box lives on this outer wrapper, not on
-                            // `ScrollView` or the `manual_controls` HStack inside it: `ScrollView`
-                            // reserves its own width for a scrollbar track, so a `width: 1s` box
-                            // *inside* it ends up narrower than one that isn't - which is why this
-                            // panel used to be visibly narrower than `controls-panel` above it.
-                            VStack::new(cx, |cx| {
-                                ScrollView::new(cx, 0.0, 0.0, false, true, move |cx| {
-                                    manual_controls(
-                                        cx,
-                                        gain_reduction_db,
-                                        live_level_db,
-                                        level_range,
-                                        gr_range,
-                                    );
-                                })
-                                .class("band-scroll");
-                            })
-                            .class("band-grid");
-                        }
-                    },
-                );
+                curve_with_axis(cx, gain_reduction_db.clone());
+
+                manual_top_controls(cx, reset_floor_requested.clone());
+
+                // The bordered/background box lives on this outer wrapper, not on `ScrollView` or
+                // the `manual_controls` HStack inside it: `ScrollView` reserves its own width for
+                // a scrollbar track, so a `width: 1s` box *inside* it ends up narrower than one
+                // that isn't - which is why this panel used to be visibly narrower than
+                // `controls-panel` above it.
+                VStack::new(cx, |cx| {
+                    let gain_reduction_db = gain_reduction_db.clone();
+                    let live_level_db = live_level_db.clone();
+                    let level_range = level_range.clone();
+                    let gr_range = gr_range.clone();
+                    ScrollView::new(cx, 0.0, 0.0, false, true, move |cx| {
+                        manual_controls(
+                            cx,
+                            gain_reduction_db.clone(),
+                            live_level_db.clone(),
+                            level_range.clone(),
+                            gr_range.clone(),
+                        );
+                    })
+                    .class("band-scroll");
+                })
+                .class("band-grid");
             })
             .class("root");
 
@@ -140,9 +132,9 @@ pub(crate) fn create(
     })
 }
 
-/// The live gain-reduction curve (Auto mode only), with a "GAIN REDUCTION" heading (so the panel
-/// reads as "a graph" even when there's nothing to show yet) and frequency axis ticks in their
-/// own row below the curve, on a fixed 20 Hz - 20 kHz scale that never moves.
+/// The live gain-reduction curve, always visible above the band grid, with a "GAIN REDUCTION"
+/// heading (so the panel reads as "a graph" even when there's nothing to show yet) and frequency
+/// axis ticks in their own row below the curve, on a fixed 20 Hz - 20 kHz scale that never moves.
 ///
 /// The ticks are a genuinely separate row placed *after* the curve in normal top-to-bottom flow,
 /// deliberately not absolute/self-directed positioning: that was tried three times (plain
@@ -225,7 +217,6 @@ fn header(cx: &mut Context) {
         .class("title-block");
 
         HStack::new(cx, |cx| {
-            mode_toggle(cx);
             ParamButton::new(cx, Data::params, |p| &p.bypass)
                 .for_bypass()
                 .with_label("BYPASS");
@@ -236,30 +227,6 @@ fn header(cx: &mut Context) {
         .class("header-buttons");
     })
     .class("header");
-}
-
-/// A two-state AUTO/MANUAL toggle. This can't just be a [`ParamButton`] with a fixed label
-/// because the label itself needs to reflect which state is active.
-fn mode_toggle(cx: &mut Context) {
-    Label::new(
-        cx,
-        Data::params.map(|p| {
-            if p.auto_mode.value() {
-                "AUTO".to_string()
-            } else {
-                "MANUAL".to_string()
-            }
-        }),
-    )
-    .class("mode-button")
-    .toggle_class("checked", Data::params.map(|p| p.auto_mode.value()))
-    .on_mouse_down(|cx, _| {
-        let params = Data::params.get(cx);
-        let new_value = !params.auto_mode.value();
-        cx.emit(ParamEvent::BeginSetParameter(&params.auto_mode).upcast());
-        cx.emit(ParamEvent::SetParameter(&params.auto_mode, new_value).upcast());
-        cx.emit(ParamEvent::EndSetParameter(&params.auto_mode).upcast());
-    });
 }
 
 fn labeled_param<P, FMap>(cx: &mut Context, label: &str, params_to_param: FMap)
@@ -274,7 +241,11 @@ where
     .class("param-cell");
 }
 
-fn global_controls_row(cx: &mut Context) {
+/// `show_adaptive`: whether to append the "Adaptive" toggle as its own cell at the end of this
+/// row. Only [`manual_top_controls`] wants it - it's the one control that switches every other
+/// control in this panel over to floor-tracking bias math, so it belongs on the row that's always
+/// visible, not the row that only appears once it's already on.
+fn global_controls_row(cx: &mut Context, show_adaptive: bool) {
     HStack::new(cx, |cx| {
         labeled_param(cx, "Low Freq", |p| &p.low_freq);
         labeled_param(cx, "High Freq", |p| &p.high_freq);
@@ -295,29 +266,33 @@ fn global_controls_row(cx: &mut Context) {
         labeled_param(cx, "St. Link", |p| &p.stereo_link);
         labeled_param(cx, "Mix", |p| &p.mix);
         labeled_param(cx, "Output", |p| &p.output_gain);
+        if show_adaptive {
+            VStack::new(cx, |cx| {
+                Label::new(cx, " ").class("param-label");
+                ParamButton::new(cx, Data::params, |p| &p.adaptive);
+            })
+            .class("param-cell");
+        }
     })
     .class("controls-row");
 }
 
-/// Manual mode's standalone box: just this one row, with its own border/background.
-fn global_controls(cx: &mut Context) {
-    VStack::new(cx, |cx| {
-        global_controls_row(cx);
-    })
-    .class("controls-panel");
-}
-
-/// Auto mode is meant to be hands-off, so this stays fairly sparse: an adaptiveness speed toggle,
-/// a way to force a fresh read of the noise floor, and a Sensitivity slider - the one macro
-/// control for "how much to trust the detector", since the *amount* of correction to apply is a
-/// taste call no algorithm can correctly infer, even though the noise floor detection itself is
-/// fully automatic.
-fn auto_controls_row(cx: &mut Context, reset_floor_requested: Arc<AtomicBool>) {
+/// The Slow/Reset row governing the floor-tracking bias math. Always present (inside
+/// [`manual_top_controls`]), not only while `adaptive` is on: conditionally showing/hiding it
+/// changed the controls panel's own height, which ate into (or gave back) the band grid's share
+/// of the fixed window height every time `adaptive` was toggled, making the slider area visibly
+/// jump. Dimmed instead while inactive, since none of it means anything to a literal absolute
+/// threshold, but the layout never has to move.
+///
+/// No separate Sensitivity slider - Denoiser Pro doesn't have one either, since the per-band
+/// Threshold sliders already double as the bias controls once `adaptive` is on (see
+/// `threshold_axis`), making a second, global bias redundant.
+fn adaptive_controls_row(cx: &mut Context, reset_floor_requested: Arc<AtomicBool>) {
     HStack::new(cx, |cx| {
         VStack::new(cx, |cx| {
             // Blank spacer, not a "Slow" label: ParamButton already shows the param's own name.
-            // Keeps this aligned with Reset and Sensitivity, which also sit below a spacer/label
-            // row of the same height.
+            // Keeps this aligned with Reset, which also sits below a spacer/label row of the
+            // same height.
             Label::new(cx, " ").class("param-label");
             ParamButton::new(cx, Data::params, |p| &p.slow);
         })
@@ -331,25 +306,26 @@ fn auto_controls_row(cx: &mut Context, reset_floor_requested: Arc<AtomicBool>) {
                 });
         })
         .class("param-cell");
-        labeled_param(cx, "Sensitivity", |p| &p.sensitivity);
     })
-    .class("controls-row");
+    .class("controls-row")
+    .toggle_class("inactive", Data::params.map(|p| !p.adaptive.value()));
 }
 
-/// Auto mode combines both rows into a single boxed panel (rather than `global_controls` and a
-/// separate `auto_controls` box stacked below it) - two side-by-side rows sharing one
-/// border/background reads as one control surface instead of two disconnected ones.
-fn auto_controls(cx: &mut Context, reset_floor_requested: Arc<AtomicBool>) {
+/// The single always-visible controls panel: the global row (with its "Adaptive" toggle) and the
+/// row governing the floor-tracking bias math that toggle switches every Threshold slider over
+/// to - both always present, at a fixed combined height, so toggling `adaptive` only changes
+/// which row is dimmed, never the space left over for the band grid below.
+fn manual_top_controls(cx: &mut Context, reset_floor_requested: Arc<AtomicBool>) {
     VStack::new(cx, |cx| {
-        global_controls_row(cx);
-        auto_controls_row(cx, reset_floor_requested);
+        global_controls_row(cx, true);
+        adaptive_controls_row(cx, reset_floor_requested);
     })
     .class("controls-panel");
 }
 
 /// A draggable control that nudges every band's Threshold (or Range) by the same amount at once,
-/// matching the "triangle" control on Denoiser Pro's fader banks - the replacement for a separate
-/// global Sensitivity knob. Deliberately a drag gesture rather than click-to-increment buttons.
+/// matching the "triangle" control on Denoiser Pro's fader banks. Deliberately a drag gesture
+/// rather than click-to-increment buttons.
 struct NudgeDrag {
     is_threshold: bool,
     drag_active: bool,
@@ -368,9 +344,16 @@ impl NudgeDrag {
         .build(cx, |_| {})
     }
 
+    /// Whichever param the fader itself is currently bound to - `threshold_bias` while
+    /// `adaptive` is on, `threshold` otherwise (see `band_column`) - so nudging "All" always
+    /// moves the sliders actually on screen, not whichever one happens to be hidden.
     fn param<'p>(&self, params: &'p Bdr1Params, band: usize) -> &'p nih_plug::prelude::FloatParam {
         if self.is_threshold {
-            &params.bands[band].threshold
+            if params.adaptive.value() {
+                &params.bands[band].threshold_bias
+            } else {
+                &params.bands[band].threshold
+            }
         } else {
             &params.bands[band].range
         }
@@ -403,13 +386,16 @@ impl View for NudgeDrag {
                 if self.drag_active {
                     // Up increases, matching fader direction. ~0.2 dB per pixel.
                     let delta_db = (self.start_y - *y) * 0.2;
+                    let params = Data::params.get(cx);
                     let (min, max) = if self.is_threshold {
-                        THRESHOLD_LIMITS
+                        if params.adaptive.value() {
+                            BIAS_LIMITS
+                        } else {
+                            THRESHOLD_LIMITS
+                        }
                     } else {
                         RANGE_LIMITS
                     };
-
-                    let params = Data::params.get(cx);
                     for band in 0..NUM_PROCESSED_BANDS {
                         let param = self.param(&params, band);
                         let new_value = (self.start_values[band] + delta_db).clamp(min, max);
@@ -494,6 +480,7 @@ impl View for NudgeDrag {
 /// `align_right`: whether the tick numbers should hug the right edge of the (possibly wider than
 /// they need, e.g. to fit a heading above) column, rather than sit centered - so they land close
 /// to whatever they're labeling on that side, instead of floating in the middle of the gap.
+///
 fn db_axis(cx: &mut Context, values: &[i32], align_right: bool) {
     VStack::new(cx, |cx| {
         for v in values {
@@ -524,6 +511,42 @@ fn fader_axis_column(cx: &mut Context, values: &[i32], heading: &str, align_righ
     .class("axis-column");
 }
 
+/// The Threshold column's own axis - unlike [`fader_axis_column`], this one switches which tick
+/// set (and heading) it shows depending on `adaptive`, since `band_column`'s fader is now bound
+/// to a genuinely different parameter with its own range in each state (`threshold` vs
+/// `threshold_bias` - see `BandParams`), each with ticks suited to its own scale.
+fn threshold_axis_column(cx: &mut Context) {
+    VStack::new(cx, |cx| {
+        Label::new(cx, " ").class("band-label");
+
+        Label::new(
+            cx,
+            Data::params.map(|p| {
+                if p.adaptive.value() {
+                    "Bias (dB)".to_string()
+                } else {
+                    "Threshold (dB)".to_string()
+                }
+            }),
+        )
+        .class("fader-name-label");
+
+        Binding::new(
+            cx,
+            Data::params.map(|p| p.adaptive.value()),
+            |cx, is_adaptive| {
+                let ticks: &'static [i32] = if is_adaptive.get(cx) {
+                    &BIAS_TICKS
+                } else {
+                    &THRESHOLD_TICKS
+                };
+                db_axis(cx, ticks, true);
+            },
+        );
+    })
+    .class("axis-column");
+}
+
 fn manual_controls(
     cx: &mut Context,
     gain_reduction_db: Arc<[AtomicU32; NUM_PROCESSED_BANDS]>,
@@ -538,7 +561,7 @@ fn manual_controls(
         })
         .class("nudge-column");
 
-        fader_axis_column(cx, &THRESHOLD_TICKS, "Threshold (dB)", true);
+        threshold_axis_column(cx);
 
         Binding::new(
             cx,
@@ -593,9 +616,9 @@ fn band_label_freqs(low: f32, high: f32) -> [f32; NUM_PROCESSED_BANDS] {
 
 fn format_freq(hz: f32) -> String {
     if hz >= 1_000.0 {
-        format!("{:.1}k", hz / 1_000.0)
+        format!("{:.1} kHz", hz / 1_000.0)
     } else {
-        format!("{hz:.0}")
+        format!("{hz:.0} Hz")
     }
 }
 
@@ -635,19 +658,47 @@ fn band_column(
         // flexible-space distribution, which is what `NoiseCurve` already relies on successfully
         // elsewhere in this file.
         HStack::new(cx, |cx| {
-            VerticalFader::new(
+            // Bound to a genuinely different parameter depending on `adaptive` - `threshold` and
+            // `threshold_bias` are stored independently (see `BandParams::threshold_bias`) so
+            // each mode recalls whatever position its own slider was last left at, rather than
+            // one shared value being reinterpreted as two unrelated quantities.
+            let level_range = level_range.clone();
+            let live_level_db = live_level_db.clone();
+            Binding::new(
                 cx,
-                Data::params,
-                move |p: &Arc<Bdr1Params>| &p.bands[index].threshold,
-                level_range.min.clone(),
-                level_range.max.clone(),
-                live_level_db.clone(),
-                false,
-                index,
-            )
-            .class("vertical-fader")
-            .width(Pixels(24.0))
-            .height(Percentage(100.0));
+                Data::params.map(|p| p.adaptive.value()),
+                move |cx, is_adaptive| {
+                    if is_adaptive.get(cx) {
+                        VerticalFader::new(
+                            cx,
+                            Data::params,
+                            move |p: &Arc<Bdr1Params>| &p.bands[index].threshold_bias,
+                            level_range.min.clone(),
+                            level_range.max.clone(),
+                            live_level_db.clone(),
+                            false,
+                            index,
+                        )
+                        .class("vertical-fader")
+                        .width(Pixels(24.0))
+                        .height(Percentage(100.0));
+                    } else {
+                        VerticalFader::new(
+                            cx,
+                            Data::params,
+                            move |p: &Arc<Bdr1Params>| &p.bands[index].threshold,
+                            level_range.min.clone(),
+                            level_range.max.clone(),
+                            live_level_db.clone(),
+                            false,
+                            index,
+                        )
+                        .class("vertical-fader")
+                        .width(Pixels(24.0))
+                        .height(Percentage(100.0));
+                    }
+                },
+            );
 
             VerticalFader::new(
                 cx,

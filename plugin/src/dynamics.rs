@@ -1,9 +1,10 @@
-//! Per-band downward expander / gate, plus the adaptive noise-floor tracker used by Auto mode.
+//! Per-band downward expander / gate, plus the adaptive noise-floor tracker used when `adaptive`
+//! is on.
 //!
 //! Signal flow per band, per sample: [`EnvelopeFollower`] turns the (possibly stereo-linked) band
 //! sample into a level in dB -> optionally fed into a [`FloorTracker`] to keep a running noise
 //! floor estimate -> [`GainComputer`] compares the level against an effective threshold (either
-//! the manual absolute threshold, or the tracked floor plus a bias, both computed by the caller)
+//! the literal absolute threshold, or the tracked floor plus a bias, both computed by the caller)
 //! and produces a smoothed gain reduction.
 
 use nih_plug::util::{db_to_gain, gain_to_db, MINUS_INFINITY_DB};
@@ -48,7 +49,7 @@ impl EnvelopeFollower {
 /// Tracks a slow-moving estimate of a band's noise floor: falls quickly toward the envelope
 /// whenever the envelope dips below the current estimate (catching quiet, noise-only stretches),
 /// and rises only very slowly otherwise, so that loud transient signal never drags the estimate
-/// up. This is what powers Auto mode - no user "learn" step needed.
+/// up. This is what powers adaptive thresholding - no user "learn" step needed.
 pub struct FloorTracker {
     floor_db: f32,
 }
@@ -84,8 +85,8 @@ impl FloorTracker {
 }
 
 /// The parameters that drive a single band's gain computer for one sample. Kept as a plain struct
-/// so both "auto" and "manual" modes can produce one of these and share the same gain computation
-/// code - only `threshold_db` is actually computed differently between the two modes.
+/// so both adaptive and absolute thresholding can produce one of these and share the same gain
+/// computation code - only `threshold_db` is actually computed differently between the two.
 ///
 /// No ratio: matching Denoiser Pro, "Range" directly defines the gain applied as a hard gate once
 /// the level drops below threshold (not a graduated expansion curve). It's a signed dB value

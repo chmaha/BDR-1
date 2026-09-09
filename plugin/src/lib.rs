@@ -10,7 +10,7 @@ mod params;
 
 use crossover::{crossover_frequencies, CrossoverBank, NUM_BANDS, NUM_CROSSOVERS, NUM_PROCESSED_BANDS};
 use dynamics::{BandDynamicsSettings, EnvelopeFollower, FloorTracker, GainComputer};
-use params::{Bdr1Params, THRESHOLD_BIAS_REFERENCE_DB};
+use params::Bdr1Params;
 
 /// We only ever run up to two channels of DSP state (stereo). Mono uses just index 0.
 const MAX_CHANNELS: usize = 2;
@@ -147,7 +147,7 @@ pub struct Bdr1 {
     gr_range: BandMeterRange,
 
     /// Set by the editor's "Reset" button to clear the adaptive noise floor back to its initial
-    /// state, in case it drifted somewhere unhelpful. Only meaningful in Auto mode.
+    /// state, in case it drifted somewhere unhelpful. Only meaningful with `adaptive` on.
     reset_floor_requested: Arc<AtomicBool>,
 }
 
@@ -312,9 +312,8 @@ impl Bdr1 {
         }
 
         let sample_rate = self.sample_rate;
-        let auto_mode = self.params.auto_mode.value();
+        let adaptive_thresholding = self.params.adaptive.value();
         let slow = self.params.slow.value();
-        let sensitivity = self.params.sensitivity.value();
         let hp_enabled = self.params.hp_enabled.value();
         let lp_enabled = self.params.lp_enabled.value();
         let hf_bias = self.params.hf_bias.value();
@@ -322,9 +321,9 @@ impl Bdr1 {
         let mix = self.params.mix.value() / 100.0;
         let editor_open = self.params.editor_state.is_open() && playing;
 
-        let band_settings: [(f32, f32); NUM_PROCESSED_BANDS] = std::array::from_fn(|p| {
+        let band_settings: [(f32, f32, f32); NUM_PROCESSED_BANDS] = std::array::from_fn(|p| {
             let band = &self.params.bands[p];
-            (band.threshold.value(), band.range.value())
+            (band.threshold.value(), band.threshold_bias.value(), band.range.value())
         });
 
         let mut displayed_gr = [0.0f32; NUM_PROCESSED_BANDS];
@@ -350,7 +349,7 @@ impl Bdr1 {
 
             for p in 0..NUM_PROCESSED_BANDS {
                 let band_idx = p + 1;
-                let (threshold_db_param, range_db) = band_settings[p];
+                let (threshold_db_param, threshold_bias_db, range_db) = band_settings[p];
                 let hf_offset = hf_bias * self.band_hf_weights[p];
 
                 let combined_abs = if num_channels == 2 {
@@ -370,14 +369,14 @@ impl Bdr1 {
                     let level_db = state.envelope.process_db(blended_abs);
                     max_level_db = max_level_db.max(level_db);
 
-                    // Matching Denoiser Pro: Auto mode thresholds off a continuously-tracked
-                    // per-band noise floor, with the Threshold param reinterpreted as a bias
-                    // around THRESHOLD_BIAS_REFERENCE_DB (so its default means "no bias"), plus
-                    // the global Sensitivity offset applied uniformly across all bands. Manual
-                    // mode is a plain, fixed, user-set absolute threshold with no tracking at all.
-                    let threshold_db = if auto_mode {
+                    // Matching Denoiser Pro's adaptive mode: with `adaptive` on, thresholds off a
+                    // continuously-tracked per-band noise floor, plus the band's own independent
+                    // `threshold_bias` (zero-centered - see `BandParams::threshold_bias`). With
+                    // `adaptive` off, it's `threshold`: a plain, fixed, user-set absolute
+                    // threshold with no tracking at all.
+                    let threshold_db = if adaptive_thresholding {
                         let floor_db = state.floor.process(level_db, sample_rate, slow);
-                        floor_db + (threshold_db_param - THRESHOLD_BIAS_REFERENCE_DB) + sensitivity
+                        floor_db + threshold_bias_db
                     } else {
                         threshold_db_param
                     };
@@ -464,7 +463,7 @@ impl Bdr1 {
 impl ClapPlugin for Bdr1 {
     const CLAP_ID: &'static str = "com.chmaha.bdr-1";
     const CLAP_DESCRIPTION: Option<&'static str> =
-        Some("Broadband multiband noise reduction with adaptive auto mode");
+        Some("Broadband multiband noise reduction with adaptive thresholding");
     const CLAP_MANUAL_URL: Option<&'static str> = Some(Self::URL);
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
     const CLAP_FEATURES: &'static [ClapFeature] = &[
@@ -574,7 +573,7 @@ mod tests {
             .iter()
             .map(|band| band.gain.current_gain_db())
             .collect();
-        println!("internal gain_db per band (channel 0, auto mode) = {internal_gr_db:?}");
+        println!("internal gain_db per band (channel 0) = {internal_gr_db:?}");
 
         let first = internal_gr_db[0];
         for (i, &gr) in internal_gr_db.iter().enumerate() {

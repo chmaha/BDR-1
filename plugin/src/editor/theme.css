@@ -68,30 +68,6 @@ param-button.bypass:checked {
   box-shadow: 0px 0px 12px 0px #e5737360;
 }
 
-.mode-button {
-  background-image: linear-gradient(180deg, #3a2f1e, #2a2216);
-  border-color: #6b5730;
-  border-width: 1px;
-  border-radius: 15px;
-  color: #f0c987;
-  height: 30px;
-  width: 92px;
-  font-weight: bold;
-  child-space: 1s;
-  transition: background-color 120ms, border-color 120ms;
-}
-
-.mode-button:hover {
-  border-color: #f0c987;
-}
-
-.mode-button.checked {
-  background-image: linear-gradient(180deg, #16283f, #0f1c30);
-  border-color: #5aa7ff;
-  color: #bfe0ff;
-  box-shadow: 0px 0px 14px 0px #5aa7ff70;
-}
-
 .noise-curve {
   color: #6b7280;
   border-color: #5aa7ff;
@@ -110,6 +86,8 @@ param-button.bypass:checked {
   overflow: hidden;
 }
 
+/* Compact and always visible above the band grid now (not a full Auto-mode-only centerpiece
+   anymore), so it's sized to leave most of the window for the per-band sliders below it. */
 .curve-panel {
   background-image: linear-gradient(180deg, #1b1f28, #12151b);
   border-color: #5aa7ff;
@@ -117,7 +95,7 @@ param-button.bypass:checked {
   border-radius: 14px;
   box-shadow: 0px 0px 26px 2px #5aa7ff30, 0px 8px 20px 0px #00000060;
   width: 1s;
-  height: 280px;
+  height: 140px;
   child-space: 8px;
   row-between: 4px;
 }
@@ -144,8 +122,9 @@ param-button.bypass:checked {
   color: #565f6e;
 }
 
-/* The bordered/background box, shared by the standalone Manual-mode wrapper (one row) and the
-   combined Auto-mode wrapper (two rows - `row-between` only takes effect there). */
+/* The bordered/background box wrapping both always-present controls rows - see
+   `manual_top_controls` for why the second row stays present (just dimmed) rather than being
+   added/removed as `adaptive` toggles. */
 .controls-panel {
   background-image: linear-gradient(180deg, #1b1f28, #14171e);
   border-color: #2b3140;
@@ -163,6 +142,13 @@ param-button.bypass:checked {
   height: auto;
   width: 1s;
   col-between: 22px;
+}
+
+/* The Slow/Reset row when `adaptive` is off - present so the panel's height (and so the band
+   grid's share of the window) never changes when the toggle flips, just dimmed to read as "not
+   currently doing anything". */
+.controls-row.inactive {
+  opacity: 0.35;
 }
 
 .param-cell {
@@ -253,6 +239,16 @@ param-slider .fill {
   row-between: 1s;
 }
 
+/* Inside `.axis-column` specifically (not the curve panel's own narrower `db_axis` usage, which
+   still wants `auto` so it doesn't compete with `.curve-plot` for width): stretch to the column's
+   full, fixed width so `align-right`/`align-left` below actually push the tick numbers to that
+   column's true edge - adjacent to the sliders/nudge-column it's labeling - rather than `auto`
+   shrinking the tick list down to its own narrow content and leaving it stranded wherever a VStack
+   happens to place a narrower child inside a wider fixed-width column. */
+.axis-column .fader-axis {
+  width: 1s;
+}
+
 /* Hug whichever edge is closer to what this axis is labeling, instead of floating centered in a
    column that's often wider than the numbers need (e.g. to fit a heading above them). */
 .fader-axis.align-right {
@@ -285,8 +281,13 @@ param-slider .fill {
 
 /* Same vertical box model as .band-column (title/fader skeleton, padding, gaps), minus the
    visible border/background - see `fader_axis_column` for why this needs to mirror it exactly. */
+/* Fixed rather than `auto`: the Threshold column's heading swaps between "Threshold (dB)" and
+   "Bias (dB)" depending on `adaptive` (see `fader_axis_column`), and an `auto` width would resize
+   around whichever text is currently showing - shifting the band grid (and every slider in it)
+   sideways every time the toggle flips. A fixed width sized for the longer of the two strings
+   means the column - and everything to its right - never moves. */
 .axis-column {
-  width: auto;
+  width: 88px;
   height: 1s;
   row-between: 8px;
   child-top: 10px;
@@ -300,6 +301,7 @@ param-slider .fill {
   child-left: 1s;
   child-right: 1s;
 }
+
 
 .fader-pair {
   width: auto;

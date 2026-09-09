@@ -1,7 +1,6 @@
-//! The plugin's centerpiece: a live, smoothed ribbon across the spectrum showing how much gain
-//! reduction is currently being applied in each band. Full height (top) means "open" (0 dB
-//! reduction); the ribbon dips down wherever noise is being removed. This is what lets Auto mode
-//! get away with hiding almost every other control.
+//! A compact, always-visible ribbon across the spectrum showing how much gain reduction is
+//! currently being applied in each band. Full height (top) means "open" (0 dB reduction); the
+//! ribbon dips down wherever noise is being removed.
 //!
 //! The frequency axis is a *fixed* 20 Hz - 20 kHz scale, deliberately not tied to the current
 //! Low/High Freq range: a moving axis makes it impossible to build a stable mental map of where
