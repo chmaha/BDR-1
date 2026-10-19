@@ -86,9 +86,6 @@ param-button.bypass:checked {
   overflow: hidden;
 }
 
-/* Compact and always visible above the band grid now (not a full Auto-mode-only centerpiece
-   anymore), so it's sized to leave most of the window for the per-band sliders below it. `160px`,
-   not `140px`: 20px taller to fit `.curve-heading` as a genuine third row (see below). */
 .curve-panel {
   background-image: linear-gradient(180deg, #1b1f28, #12151b);
   border-color: #5aa7ff;
@@ -101,12 +98,6 @@ param-button.bypass:checked {
   row-between: 4px;
 }
 
-/* A plain, normal-flow row under the frequency axis - not a `position-type: self-directed`
-   overlay on the curve. That was tried (this is the same problem `curve_with_axis` used to
-   document for the axis-tick row): `bottom` resolves against the wrong frame of reference in
-   this Vizia fork, and even a computed `top` landed wrong once actually checked against the real
-   window. Plain flow can't get this wrong - `child-right: 1s` just left-aligns the text within
-   the row instead of centering it. */
 .curve-heading {
   width: 1s;
   height: auto;
@@ -130,9 +121,6 @@ param-button.bypass:checked {
   color: #565f6e;
 }
 
-/* The bordered/background box wrapping both always-present controls rows - see
-   `manual_top_controls` for why the second row stays present (just dimmed) rather than being
-   added/removed as `adaptive` toggles. */
 .controls-panel {
   background-image: linear-gradient(180deg, #1b1f28, #14171e);
   border-color: #2b3140;
@@ -145,16 +133,12 @@ param-button.bypass:checked {
   row-between: 16px;
 }
 
-/* The actual param-cell row content, laid out inside `.controls-panel` above. */
 .controls-row {
   height: auto;
   width: 1s;
   col-between: 22px;
 }
 
-/* The Slow/Reset row when `adaptive` is off - present so the panel's height (and so the band
-   grid's share of the window) never changes when the toggle flips, just dimmed to read as "not
-   currently doing anything". */
 .controls-row.inactive {
   opacity: 0.35;
 }
@@ -193,9 +177,6 @@ param-slider .fill {
   background-image: linear-gradient(90deg, #3f74c9, #5aa7ff);
 }
 
-/* The bordered/background box: this is the outer wrapper around `ScrollView`, not the scrollable
-   content itself - `ScrollView` reserves its own width for a scrollbar track, so a box drawn
-   *inside* it wouldn't span the same width as `.global-controls`, which isn't inside one. */
 .band-grid {
   background-image: linear-gradient(180deg, #1b1f28, #14171e);
   border-color: #2b3140;
@@ -211,7 +192,6 @@ param-slider .fill {
   height: 1s;
 }
 
-/* The actual band-row layout, scrolled inside `.band-scroll`/`.band-grid` above. */
 .band-row {
   height: 1s;
   width: 1s;
@@ -247,18 +227,10 @@ param-slider .fill {
   row-between: 1s;
 }
 
-/* Inside `.axis-column` specifically (not the curve panel's own narrower `db_axis` usage, which
-   still wants `auto` so it doesn't compete with `.curve-plot` for width): stretch to the column's
-   full, fixed width so `align-right`/`align-left` below actually push the tick numbers to that
-   column's true edge - adjacent to the sliders/nudge-column it's labeling - rather than `auto`
-   shrinking the tick list down to its own narrow content and leaving it stranded wherever a VStack
-   happens to place a narrower child inside a wider fixed-width column. */
 .axis-column .fader-axis {
   width: 1s;
 }
 
-/* Hug whichever edge is closer to what this axis is labeling, instead of floating centered in a
-   column that's often wider than the numbers need (e.g. to fit a heading above them). */
 .fader-axis.align-right {
   child-left: 1s;
   child-right: 0px;
@@ -287,13 +259,6 @@ param-slider .fill {
   child-bottom: 10px;
 }
 
-/* Same vertical box model as .band-column (title/fader skeleton, padding, gaps), minus the
-   visible border/background - see `fader_axis_column` for why this needs to mirror it exactly. */
-/* Fixed rather than `auto`: the Threshold column's heading swaps between "Threshold (dB)" and
-   "Bias (dB)" depending on `adaptive` (see `fader_axis_column`), and an `auto` width would resize
-   around whichever text is currently showing - shifting the band grid (and every slider in it)
-   sideways every time the toggle flips. A fixed width sized for the longer of the two strings
-   means the column - and everything to its right - never moves. */
 .axis-column {
   width: 88px;
   height: 1s;
@@ -310,7 +275,6 @@ param-slider .fill {
   child-right: 1s;
 }
 
-
 .fader-pair {
   width: auto;
   height: 1s;
@@ -319,8 +283,6 @@ param-slider .fill {
   child-right: 1s;
 }
 
-/* The "Thres."/"Range" (or "Threshold (dB)"/"Range (dB)") heading row, sized to match
-   `.fader-pair` below it so the two labels land above their respective faders. */
 .fader-name-row {
   width: auto;
   height: auto;
@@ -336,19 +298,13 @@ param-slider .fill {
   child-right: 1s;
 }
 
-/* VerticalFader paints itself entirely by hand (see vertical_fader.rs), so box-model properties
-   like border-width/radius/background-image have no effect here - only the raw color values are
-   read, as: background-color = track, border-color = fill + handle, selection-color = the
-   min/max meter highlight. */
 .vertical-fader {
   background-color: #262b37;
   border-color: #5aa7ff;
-  /* Hold (min/max recently seen) vs. live (instantaneous) meter colors: darker/muted for the
-     hold extent, lighter/brighter for the live marker drawn on top of it. */
+
   selection-color: #1f6b40c0;
   caret-color: #8CF5B8;
-  /* Range only: boost color (past the `0 dB` origin, toward `+6`), red to read as distinct from
-     the green reduction fill. */
+
   outline-color: #e05a5a;
 }
 
@@ -451,9 +407,6 @@ resize-handle {
   color: #ffffff;
 }
 
-/* Same style and size as the plain `param-button` element rule above (e.g. the "Slow" toggle it
-   sits next to), since this is a plain `Label`, not a `ParamButton`, and so doesn't pick up that
-   tag-name rule on its own. */
 .reset-button {
   background-image: linear-gradient(180deg, #262b37, #1a1e28);
   border-color: #333a4a;

@@ -16,25 +16,13 @@ use crate::BandMeterRange;
 use noise_curve::{tick_positions, NoiseCurve, GR_AXIS_TICKS};
 use vertical_fader::VerticalFader;
 
-// Widened from the original 920px: `global_controls_row`'s "Adaptive" cell is a 9th cell on a row
-// that was already sized to exactly fit 8, so without the extra width it runs past the window's
-// right edge instead of staying inside the controls panel.
 const WINDOW_WIDTH: u32 = 1040;
-// There's only one layout now (no more alternate Auto/Manual view heights to budget for): header
-// + 160px curve panel + controls panel (always both rows now, so toggling `adaptive` never
-// resizes it) are all fixed, and the band grid (`.band-grid`, `height: 1s`) just flexes to fill
-// whatever's left of this window height. Raised from 553 to roughly double the slider area's own
-// share of that leftover space, then +20 again to match `.curve-panel` growing from 140 to 160px
-// (its own "GAIN REDUCTION" heading became a real third row instead of an overlay) without
-// eating into the slider area.
+
 const WINDOW_HEIGHT: u32 = 833;
 
-/// "Nice" tick values for the dB axis columns flanking the band grid.
 const THRESHOLD_TICKS: [i32; 8] = [0, -20, -40, -60, -80, -100, -120, -140];
 const RANGE_TICKS: [i32; 6] = [6, 0, -6, -12, -18, -24];
-/// Its own clean, zero-centered tick set (not a shift of [`THRESHOLD_TICKS`]) - shown instead of
-/// it whenever `adaptive` is on, matching [`BIAS_LIMITS`]'s own symmetric range exactly, so both
-/// ends of the axis line up with the fader's actual travel.
+
 const BIAS_TICKS: [i32; 7] = [24, 16, 8, 0, -8, -16, -24];
 
 #[derive(Debug)]
@@ -75,9 +63,6 @@ pub(crate) fn create(
         assets::register_noto_sans_regular(cx);
         assets::register_noto_sans_bold(cx);
 
-        // Give every label an explicit, known-good font instead of falling back to whatever
-        // cosmic-text finds on the system, which can render inconsistently (or blurrily) if the
-        // fallback it picks isn't hinted well at small sizes.
         cx.set_default_font(&[assets::NOTO_SANS]);
 
         if let Err(err) = cx.add_stylesheet(include_style!("src/editor/theme.css")) {
@@ -98,11 +83,6 @@ pub(crate) fn create(
 
                 manual_top_controls(cx, reset_floor_requested.clone());
 
-                // The bordered/background box lives on this outer wrapper, not on `ScrollView` or
-                // the `manual_controls` HStack inside it: `ScrollView` reserves its own width for
-                // a scrollbar track, so a `width: 1s` box *inside* it ends up narrower than one
-                // that isn't - which is why this panel used to be visibly narrower than
-                // `controls-panel` above it.
                 VStack::new(cx, |cx| {
                     let gain_reduction_db = gain_reduction_db.clone();
                     let live_level_db = live_level_db.clone();
@@ -134,15 +114,6 @@ pub(crate) fn create(
     })
 }
 
-/// The live gain-reduction curve, always visible above the band grid, with a "GAIN REDUCTION"
-/// heading (so the panel reads as "a graph" even when there's nothing to show yet) and frequency
-/// axis ticks in their own row below the curve, on a fixed 20 Hz - 20 kHz scale that never moves.
-///
-/// The ticks are a genuinely separate row placed *after* the curve in normal top-to-bottom flow,
-/// deliberately not absolute/self-directed positioning: that was tried three times (plain
-/// `bottom`, `bottom` + `position-type: self-directed` on the label itself, then again with an
-/// explicitly full-size self-directed wrapper) and kept resolving against the wrong frame of
-/// reference. Plain document flow can't get this wrong.
 fn curve_with_axis(cx: &mut Context, gain_reduction_db: Arc<[AtomicU32; NUM_PROCESSED_BANDS]>) {
     VStack::new(cx, |cx| {
         HStack::new(cx, |cx| {
@@ -161,12 +132,6 @@ fn curve_with_axis(cx: &mut Context, gain_reduction_db: Arc<[AtomicU32; NUM_PROC
         })
         .class("axis-row");
 
-        // A genuinely separate row placed *after* the frequency axis, in normal top-to-bottom
-        // flow - not a `position-type: self-directed` overlay on the curve itself. That was
-        // tried (see the note this function used to carry about the axis-tick row hitting the
-        // exact same problem): `bottom` resolves against the wrong frame of reference in this
-        // Vizia fork, so a self-directed heading kept landing somewhere other than the bottom-left
-        // corner it was meant for. Plain document flow can't get this wrong.
         Label::new(cx, "GAIN REDUCTION").class("curve-heading").hoverable(false);
     })
     .class("curve-panel");
@@ -208,8 +173,7 @@ fn header(cx: &mut Context) {
                 .font_family(vec![FamilyOwned::Name(String::from(assets::NOTO_SANS))])
                 .font_weight(FontWeightKeyword::Thin)
                 .class("title");
-            // Wrapped so the subtitle can be pinned to the bottom of the (taller) title's own
-            // row, regardless of how the two fonts' line boxes compare.
+
             VStack::new(cx, |cx| {
                 Label::new(cx, "Broadband Denoise & Restoration").class("subtitle");
             })
@@ -243,18 +207,12 @@ where
     .class("param-cell");
 }
 
-/// `show_adaptive`: whether to append the "Adaptive" toggle as its own cell at the end of this
-/// row. Only [`manual_top_controls`] wants it - it's the one control that switches every other
-/// control in this panel over to floor-tracking bias math, so it belongs on the row that's always
-/// visible, not the row that only appears once it's already on.
 fn global_controls_row(cx: &mut Context, show_adaptive: bool) {
     HStack::new(cx, |cx| {
         labeled_param(cx, "Low Freq", |p| &p.low_freq);
         labeled_param(cx, "High Freq", |p| &p.high_freq);
         VStack::new(cx, |cx| {
-            // No separate label: ParamButton already shows the param's own name ("HP") as its
-            // button text. This blank spacer just keeps it vertically aligned with the sliders
-            // in the other cells, which do need a label above them.
+
             Label::new(cx, " ").class("param-label");
             ParamButton::new(cx, Data::params, |p| &p.hp_enabled);
         })
@@ -279,22 +237,10 @@ fn global_controls_row(cx: &mut Context, show_adaptive: bool) {
     .class("controls-row");
 }
 
-/// The Slow/Reset row governing the floor-tracking bias math. Always present (inside
-/// [`manual_top_controls`]), not only while `adaptive` is on: conditionally showing/hiding it
-/// changed the controls panel's own height, which ate into (or gave back) the band grid's share
-/// of the fixed window height every time `adaptive` was toggled, making the slider area visibly
-/// jump. Dimmed instead while inactive, since none of it means anything to a literal absolute
-/// threshold, but the layout never has to move.
-///
-/// No separate Sensitivity slider - Denoiser Pro doesn't have one either, since the per-band
-/// Threshold sliders already double as the bias controls once `adaptive` is on (see
-/// `threshold_axis`), making a second, global bias redundant.
 fn adaptive_controls_row(cx: &mut Context, reset_floor_requested: Arc<AtomicBool>) {
     HStack::new(cx, |cx| {
         VStack::new(cx, |cx| {
-            // Blank spacer, not a "Slow" label: ParamButton already shows the param's own name.
-            // Keeps this aligned with Reset, which also sits below a spacer/label row of the
-            // same height.
+
             Label::new(cx, " ").class("param-label");
             ParamButton::new(cx, Data::params, |p| &p.slow);
         })
@@ -313,10 +259,6 @@ fn adaptive_controls_row(cx: &mut Context, reset_floor_requested: Arc<AtomicBool
     .toggle_class("inactive", Data::params.map(|p| !p.adaptive.value()));
 }
 
-/// The single always-visible controls panel: the global row (with its "Adaptive" toggle) and the
-/// row governing the floor-tracking bias math that toggle switches every Threshold slider over
-/// to - both always present, at a fixed combined height, so toggling `adaptive` only changes
-/// which row is dimmed, never the space left over for the band grid below.
 fn manual_top_controls(cx: &mut Context, reset_floor_requested: Arc<AtomicBool>) {
     VStack::new(cx, |cx| {
         global_controls_row(cx, true);
@@ -325,9 +267,6 @@ fn manual_top_controls(cx: &mut Context, reset_floor_requested: Arc<AtomicBool>)
     .class("controls-panel");
 }
 
-/// A draggable control that nudges every band's Threshold (or Range) by the same amount at once,
-/// matching the "triangle" control on Denoiser Pro's fader banks. Deliberately a drag gesture
-/// rather than click-to-increment buttons.
 struct NudgeDrag {
     is_threshold: bool,
     drag_active: bool,
@@ -346,9 +285,6 @@ impl NudgeDrag {
         .build(cx, |_| {})
     }
 
-    /// Whichever param the fader itself is currently bound to - `threshold_bias` while
-    /// `adaptive` is on, `threshold` otherwise (see `band_column`) - so nudging "All" always
-    /// moves the sliders actually on screen, not whichever one happens to be hidden.
     fn param<'p>(&self, params: &'p Bdr1Params, band: usize) -> &'p nih_plug::prelude::FloatParam {
         if self.is_threshold {
             if params.adaptive.value() {
@@ -386,7 +322,7 @@ impl View for NudgeDrag {
             }
             WindowEvent::MouseMove(_x, y) => {
                 if self.drag_active {
-                    // Up increases, matching fader direction. ~0.2 dB per pixel.
+
                     let delta_db = (self.start_y - *y) * 0.2;
                     let params = Data::params.get(cx);
                     let (min, max) = if self.is_threshold {
@@ -422,7 +358,7 @@ impl View for NudgeDrag {
                 }
             }
             WindowEvent::MouseDoubleClick(MouseButton::Left) => {
-                // Reset all bands back to their default value together.
+
                 let params = Data::params.get(cx);
                 for band in 0..NUM_PROCESSED_BANDS {
                     let param = self.param(&params, band);
@@ -451,18 +387,14 @@ impl View for NudgeDrag {
         color.set_alphaf(color.a * opacity);
         let paint = vg::Paint::color(color);
 
-        // A small, fixed-size icon centered in the (tall, easy-to-grab) hit area - not scaled to
-        // fill it, which is what made these comically elongated before.
         let side = 14.0f32;
-        let tri_h = side * 0.866; // equilateral triangle height = side * sqrt(3)/2
+        let tri_h = side * 0.866;
         let gap = 3.0f32;
 
         let cx_mid = bounds.x + bounds.w / 2.0;
         let cy_mid = bounds.y + bounds.h / 2.0;
         let half_w = side / 2.0;
 
-        // Simple equilateral up-pointing triangle above center, down-pointing below - evoking a
-        // draggable up/down handle.
         let mut up = vg::Path::new();
         up.move_to(cx_mid, cy_mid - gap - tri_h);
         up.line_to(cx_mid - half_w, cy_mid - gap);
@@ -479,10 +411,6 @@ impl View for NudgeDrag {
     }
 }
 
-/// `align_right`: whether the tick numbers should hug the right edge of the (possibly wider than
-/// they need, e.g. to fit a heading above) column, rather than sit centered - so they land close
-/// to whatever they're labeling on that side, instead of floating in the middle of the gap.
-///
 fn db_axis(cx: &mut Context, values: &[i32], align_right: bool) {
     VStack::new(cx, |cx| {
         for v in values {
@@ -493,15 +421,6 @@ fn db_axis(cx: &mut Context, values: &[i32], align_right: bool) {
     .class(if align_right { "align-right" } else { "align-left" });
 }
 
-/// A tick-label axis meant to sit flush next to the band grid's faders, evenly spaced over the
-/// *fader's own travel*, not the whole column. A plain [`db_axis`] spread across the whole grid
-/// height doesn't line up: each `band-column` has a frequency title above its fader, which eats
-/// into its height and pushes the actual fader down from the column's top edge. This mirrors that
-/// exact skeleton (same classes, so the same heights) so its own tick column ends up covering
-/// precisely the same vertical span the real faders travel over, however that span happens to be
-/// sized. `heading` replaces the blank name-row spacer with a real label ("Threshold (dB)"/"Range
-/// (dB)"), since this row doesn't need to match anything else's width the way the per-band name
-/// labels do.
 fn fader_axis_column(cx: &mut Context, values: &[i32], heading: &str, align_right: bool) {
     VStack::new(cx, |cx| {
         Label::new(cx, " ").class("band-label");
@@ -513,10 +432,6 @@ fn fader_axis_column(cx: &mut Context, values: &[i32], heading: &str, align_righ
     .class("axis-column");
 }
 
-/// The Threshold column's own axis - unlike [`fader_axis_column`], this one switches which tick
-/// set (and heading) it shows depending on `adaptive`, since `band_column`'s fader is now bound
-/// to a genuinely different parameter with its own range in each state (`threshold` vs
-/// `threshold_bias` - see `BandParams`), each with ticks suited to its own scale.
 fn threshold_axis_column(cx: &mut Context) {
     VStack::new(cx, |cx| {
         Label::new(cx, " ").class("band-label");
@@ -596,15 +511,6 @@ fn manual_controls(
     .class("band-row");
 }
 
-/// One reference frequency label per band: `NUM_PROCESSED_BANDS` points evenly spaced in
-/// log-frequency across the *whole* Low..High range (5 equal ratio gaps for 6 bands), matching
-/// Denoiser Pro's displayed numbers (e.g. 25/91/331/1.2k/4.4k/16k for 25 Hz..16 kHz) exactly.
-///
-/// This is deliberately independent of `crossover_frequencies` (the actual DSP split points,
-/// which need an extra point to carve out the two outer passthrough bands, and so land at
-/// slightly different frequencies). Verified numerically that Bertom's displayed numbers can't
-/// be reproduced by any evenly-spaced *crossover* point set for a standard N-points-to-N+1-bands
-/// tree; they only come out right as independent per-band reference labels like this.
 fn band_label_freqs(low: f32, high: f32) -> [f32; NUM_PROCESSED_BANDS] {
     let low = low.max(1.0);
     let high = high.max(low * 1.01);
@@ -643,27 +549,8 @@ fn band_column(
         })
         .class("fader-name-row");
 
-        // Deliberately flat: `VerticalFader` sits directly in `fader-pair` with no wrapping
-        // per-column `VStack` (that was tried, to attach the "Thres."/"Range" labels right above
-        // each fader, but it broke drag/click hit-testing down to roughly the handle's own
-        // painted circle instead of the fader's full height - nesting `height: Stretch(1.0)`
-        // another level down through an `auto`-width `VStack` didn't propagate the way `1s` does
-        // one level up. The name labels now live in their own row above instead.
-        //
-        // `height(Percentage(100.0))` here, not `Stretch(1.0)`: `Stretch` is a *cross-axis*
-        // request for a child of this `HStack` (whose main axis is horizontal), and for a custom,
-        // childless `View` that never resolved reliably - the actual layout/hit-test height ended
-        // up hugging something close to the handle's own size rather than the full row, which is
-        // why hovering (and, less consistently, dragging) only worked near wherever the dot
-        // happened to currently be instead of anywhere along the track. `Percentage` resolves
-        // directly against the parent's already-known height instead of going through stretch's
-        // flexible-space distribution, which is what `NoiseCurve` already relies on successfully
-        // elsewhere in this file.
         HStack::new(cx, |cx| {
-            // Bound to a genuinely different parameter depending on `adaptive` - `threshold` and
-            // `threshold_bias` are stored independently (see `BandParams::threshold_bias`) so
-            // each mode recalls whatever position its own slider was last left at, rather than
-            // one shared value being reinterpreted as two unrelated quantities.
+
             let level_range = level_range.clone();
             let live_level_db = live_level_db.clone();
             Binding::new(

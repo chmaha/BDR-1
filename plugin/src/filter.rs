@@ -1,9 +1,3 @@
-//! A minimal biquad implementation used to build the Linkwitz-Riley crossover filter bank.
-//!
-//! Coefficients follow the RBJ Audio EQ Cookbook. Two cascaded Butterworth-Q (1/sqrt(2)) biquads
-//! give a 4th-order (24 dB/octave) Linkwitz-Riley response when a low-pass and a high-pass branch
-//! are summed back together.
-
 use std::f32::consts::TAU;
 
 pub const NEUTRAL_Q: f32 = std::f32::consts::FRAC_1_SQRT_2;
@@ -77,7 +71,6 @@ impl BiquadCoeffs {
     }
 }
 
-/// A transposed direct form II biquad, processed one sample at a time.
 #[derive(Clone, Copy, Debug)]
 pub struct Biquad {
     pub coefficients: BiquadCoeffs,

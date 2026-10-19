@@ -12,31 +12,16 @@ use crossover::{crossover_frequencies, CrossoverBank, NUM_BANDS, NUM_CROSSOVERS,
 use dynamics::{BandDynamicsSettings, EnvelopeFollower, FloorTracker, GainComputer};
 use params::Bdr1Params;
 
-/// We only ever run up to two channels of DSP state (stereo). Mono uses just index 0.
 const MAX_CHANNELS: usize = 2;
 
-/// Tracks the lowest/highest values recently seen for a per-band quantity, shared with the editor
-/// so each fader can show "the level meter inside the slider" that Denoiser Pro describes for
-/// both its Threshold sliders (input level range) and Range sliders (gain reduction range).
-///
-/// This is a decaying peak/valley hold, not a permanent since-reset extreme: each side jumps
-/// quickly toward a new more-extreme value, then slowly releases back when the signal stops
-/// reaching that far. A pure ever-widening min/max looks frozen within a second or two of any
-/// transient, which reads as "stuck" rather than "live".
 #[derive(Clone)]
 pub(crate) struct BandMeterRange {
     pub(crate) min: Arc<[AtomicU32; NUM_PROCESSED_BANDS]>,
     pub(crate) max: Arc<[AtomicU32; NUM_PROCESSED_BANDS]>,
 }
 
-/// One-pole smoothing time constant applied to the live level/gain-reduction markers before
-/// they're published to the GUI (see [`display_smooth`]). Slow enough to settle the ~3ms detector
-/// envelope's raw fluctuation into something that reads as a meter rather than jitter, fast enough
-/// to still feel live.
 const DISPLAY_SMOOTH_MS: f32 = 60.0;
 
-/// A single-pole low-pass toward `value`, used to turn a fast raw detector reading into a display
-/// value that doesn't visibly jitter at GUI redraw rate.
 #[inline]
 fn display_smooth(current: f32, value: f32, sample_rate: f32) -> f32 {
     let coefficient = (-1.0 / (DISPLAY_SMOOTH_MS * 0.001 * sample_rate)).exp();
@@ -44,10 +29,9 @@ fn display_smooth(current: f32, value: f32, sample_rate: f32) -> f32 {
 }
 
 impl BandMeterRange {
-    /// How quickly each side jumps toward a new, more extreme value.
+
     const ATTACK_MS: f32 = 60.0;
-    /// How slowly each side releases back toward the current value once it's no longer the most
-    /// extreme recently seen.
+
     const RELEASE_MS: f32 = 1_500.0;
 
     fn new() -> Self {
@@ -88,7 +72,6 @@ impl BandMeterRange {
     }
 }
 
-/// Per-channel, per-band DSP state.
 struct ChannelBandState {
     envelope: EnvelopeFollower,
     floor: FloorTracker,
@@ -98,8 +81,7 @@ struct ChannelBandState {
 impl ChannelBandState {
     fn new(sample_rate: f32) -> Self {
         Self {
-            // ~3 ms fast detector: short enough to catch transients, long enough not to just
-            // track individual sample zero-crossings.
+
             envelope: EnvelopeFollower::new(sample_rate, 3.0),
             floor: FloorTracker::new(),
             gain: GainComputer::new(),
@@ -119,35 +101,22 @@ pub struct Bdr1 {
     sample_rate: f32,
     crossovers: [CrossoverBank; MAX_CHANNELS],
     current_crossover_freqs: [f32; NUM_CROSSOVERS],
-    /// Geometric-mean center frequency weighting (0..=1) used by HF Bias, one per processed band.
+
     band_hf_weights: [f32; NUM_PROCESSED_BANDS],
 
     channel_bands: [[ChannelBandState; NUM_PROCESSED_BANDS]; MAX_CHANNELS],
 
-    /// Current gain reduction per band (dB, `<= 0.0`), shared with the editor for metering. Only
-    /// updated while the editor is open. Doubles as the Range fader's *live* marker.
     gain_reduction_db: Arc<[AtomicU32; NUM_PROCESSED_BANDS]>,
-    /// Current detected input level per band (dB), shared with the editor for the Threshold
-    /// fader's *live* marker. Only updated while the editor is open.
+
     live_level_db: Arc<[AtomicU32; NUM_PROCESSED_BANDS]>,
 
-    /// Display-rate smoothing applied on top of the (deliberately fast, ~3ms) detector envelope
-    /// before it's published to the GUI. The fast envelope is correct for driving the gain
-    /// computer, but reading it directly at redraw rate makes the live marker flicker/jitter
-    /// rather than read as a meter. Kept separate per band, one-pole toward the raw value each
-    /// sample.
     display_level_smooth: [f32; NUM_PROCESSED_BANDS],
     display_gr_smooth: [f32; NUM_PROCESSED_BANDS],
 
-    /// Lowest/highest detected input level per band since the last reset, for the meter inside
-    /// each Threshold fader.
     level_range: BandMeterRange,
-    /// Lowest/highest gain reduction *magnitude* (a positive number, `0` = no reduction) applied
-    /// per band since the last reset, for the meter inside each Range fader.
+
     gr_range: BandMeterRange,
 
-    /// Set by the editor's "Reset" button to clear the adaptive noise floor back to its initial
-    /// state, in case it drifted somewhere unhelpful. Only meaningful with `adaptive` on.
     reset_floor_requested: Arc<AtomicBool>,
 }
 
@@ -159,9 +128,7 @@ impl Default for Bdr1 {
 
             sample_rate,
             crossovers: Default::default(),
-            // Deliberately not a valid frequency set: guarantees `update_filters()` performs a
-            // real update (and doesn't skip it as a no-op) the first time it's called, since the
-            // crossovers otherwise start out as identity (passthrough) filters.
+
             current_crossover_freqs: [0.0; NUM_CROSSOVERS],
             band_hf_weights: [0.0; NUM_PROCESSED_BANDS],
 
@@ -169,11 +136,6 @@ impl Default for Bdr1 {
                 std::array::from_fn(|_| ChannelBandState::new(sample_rate))
             }),
 
-            // Both use a genuine non-finite sentinel so the Range/Threshold faders' live meter
-            // fill (which only draws once its value is finite) stays hidden until real audio has
-            // actually been detected, instead of rendering a permanent fill at some placeholder
-            // reading before anything has ever played. `NoiseCurve` (the Auto-mode curve, which
-            // shares `gain_reduction_db`) treats non-finite explicitly as "0 dB, flat" itself.
             gain_reduction_db: Arc::new(std::array::from_fn(|_| {
                 AtomicU32::new(f32::NEG_INFINITY.to_bits())
             })),
@@ -189,9 +151,6 @@ impl Default for Bdr1 {
     }
 }
 
-/// Compute each band's center frequency (geometric mean of its edges) as a 0..=1 weighting used
-/// by HF Bias: 0 at and below 1 kHz, ramping up to 1 four octaves above (16 kHz), matching
-/// Denoiser Pro's "HF Bias" behavior above ~1 kHz.
 fn compute_band_hf_weights(freqs: &[f32; NUM_CROSSOVERS]) -> [f32; NUM_PROCESSED_BANDS] {
     std::array::from_fn(|p| {
         let low = freqs[p];
@@ -265,10 +224,7 @@ impl Plugin for Bdr1 {
                 band.reset();
             }
         }
-        // Otherwise the meters/curve would keep showing whatever they last computed before e.g.
-        // playback stopped, which reads as a stuck/broken meter rather than "nothing playing
-        // right now". Non-finite so the fader meters hide entirely (see the `Default` impl);
-        // `NoiseCurve` treats this the same as `0 dB` (flat) itself.
+
         for slot in self.gain_reduction_db.iter() {
             slot.store(f32::NEG_INFINITY.to_bits(), Ordering::Relaxed);
         }
@@ -291,11 +247,7 @@ impl Plugin for Bdr1 {
 }
 
 impl Bdr1 {
-    /// The actual DSP, factored out of [`Plugin::process`] so it can be exercised directly in
-    /// tests without needing a real `ProcessContext`. `playing` gates the meter/curve display
-    /// atoms (not the DSP itself): while the host transport isn't playing, they're left untouched
-    /// so the GUI holds its last reading instead of drifting down to whatever a continuous stream
-    /// of silent buffers measures as (which some hosts keep feeding even while stopped).
+
     fn process_buffer(&mut self, buffer: &mut Buffer, playing: bool) {
         if self.params.bypass.value() {
             return;
@@ -341,8 +293,6 @@ impl Bdr1 {
                 bands[ch] = self.crossovers[ch].process(samples[ch]);
             }
 
-            // `output_gain` is stored (and displayed) in dB, so it needs converting to a linear
-            // multiplier before it can be applied to samples.
             let output_gain = util::db_to_gain(self.params.output_gain.smoothed.next());
 
             let mut wet = [0.0f32; MAX_CHANNELS];
@@ -369,11 +319,6 @@ impl Bdr1 {
                     let level_db = state.envelope.process_db(blended_abs);
                     max_level_db = max_level_db.max(level_db);
 
-                    // Matching Denoiser Pro's adaptive mode: with `adaptive` on, thresholds off a
-                    // continuously-tracked per-band noise floor, plus the band's own independent
-                    // `threshold_bias` (zero-centered - see `BandParams::threshold_bias`). With
-                    // `adaptive` off, it's `threshold`: a plain, fixed, user-set absolute
-                    // threshold with no tracking at all.
                     let threshold_db = if adaptive_thresholding {
                         let floor_db = state.floor.process(level_db, sample_rate, slow);
                         floor_db + threshold_bias_db
@@ -392,9 +337,7 @@ impl Bdr1 {
                     if editor_open {
                         max_gr_db = max_gr_db.min(state.gain.current_gain_db());
                         self.level_range.update(p, level_db, sample_rate);
-                        // Stored with the same sign as the Range param's own scale (`<= 0.0` =
-                        // reduction, matching Denoiser Pro's signed Range control), so the fader
-                        // can map it directly with no sign flip.
+
                         self.gr_range.update(p, state.gain.current_gain_db(), sample_rate);
                     }
                 }
@@ -416,10 +359,6 @@ impl Bdr1 {
                 }
             }
 
-            // Matching Denoiser Pro: without HP/LP enabled, content below Low Freq / above High
-            // Freq is simply the two outer (unprocessed) bands, left alone. With it enabled,
-            // that band is muted instead, cutting that content out entirely. HP and LP are
-            // independent, unlike the combined toggle this used to be.
             let low_gain = if hp_enabled { 0.0 } else { 1.0 };
             let high_gain = if lp_enabled { 0.0 } else { 1.0 };
             for ch in 0..num_channels {
@@ -492,9 +431,6 @@ mod tests {
         (samples.iter().map(|x| x * x).sum::<f32>() / samples.len() as f32).sqrt()
     }
 
-    /// Real hosts reset every parameter's smoother to its default value as part of loading the
-    /// plugin, before the first `process()` call. Do the same here so this test reflects real
-    /// usage instead of nih-plug's internal "uninitialized smoother" representation (0.0).
     fn reset_smoothers_to_defaults(params: &Bdr1Params) {
         params.low_freq.smoothed.reset(params.low_freq.default_plain_value());
         params.high_freq.smoothed.reset(params.high_freq.default_plain_value());
@@ -555,7 +491,6 @@ mod tests {
         reset_smoothers_to_defaults(&plugin.params);
         plugin.update_filters();
 
-        // Enough silent samples for attack/release to fully settle.
         let num_samples = 44_100 / 2;
         let mut left = vec![0.0f32; num_samples];
         let mut right = vec![0.0f32; num_samples];
