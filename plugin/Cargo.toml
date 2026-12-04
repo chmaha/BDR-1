@@ -2,7 +2,8 @@
 name = "bdr-1"
 version = "0.1.0"
 edition = "2021"
-license = "MIT"
+license = "GPL-3.0-or-later"
+publish = false
 
 [lib]
 crate-type = ["cdylib", "lib"]
