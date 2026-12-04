@@ -163,7 +163,7 @@ fn compute_band_hf_weights(freqs: &[f32; NUM_CROSSOVERS]) -> [f32; NUM_PROCESSED
 impl Plugin for Bdr1 {
     const NAME: &'static str = "BDR-1";
     const VENDOR: &'static str = "chmaha";
-    const URL: &'static str = "https://github.com/chmaha/noise-reduction-plugin";
+    const URL: &'static str = "https://github.com/chmaha/BDR-1";
     const EMAIL: &'static str = "reaclassical@gmail.com";
 
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");

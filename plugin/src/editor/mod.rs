@@ -150,7 +150,7 @@ fn about_overlay(cx: &mut Context) {
                 .class("about-title");
             Label::new(cx, "Broadband Denoise & Restoration").class("about-subtitle");
             Label::new(cx, &format!("Version {}", env!("CARGO_PKG_VERSION"))).class("about-line");
-            Label::new(cx, "\u{00A9} 2026 Acoustic Alchemy. All rights reserved.")
+            Label::new(cx, "\u{00A9} 2026 chmaha")
                 .class("about-copyright");
             Label::new(cx, "DSP: Christopher Hampson").class("about-line");
             Label::new(cx, "GUI: Chloe Roux").class("about-line");
