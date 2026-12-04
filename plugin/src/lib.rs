@@ -164,7 +164,7 @@ impl Plugin for Bdr1 {
     const NAME: &'static str = "BDR-1";
     const VENDOR: &'static str = "chmaha";
     const URL: &'static str = "https://github.com/chmaha/BDR-1";
-    const EMAIL: &'static str = "reaclassical@gmail.com";
+    const EMAIL: &'static str = "";
 
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");
 
