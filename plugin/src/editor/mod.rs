@@ -152,7 +152,7 @@ fn about_overlay(cx: &mut Context) {
             Label::new(cx, &format!("Version {}", env!("CARGO_PKG_VERSION"))).class("about-line");
             Label::new(cx, "\u{00A9} 2026 chmaha")
                 .class("about-copyright");
-            Label::new(cx, "DSP: Christopher Hampson").class("about-line");
+            Label::new(cx, "DSP: chmaha").class("about-line");
             Label::new(cx, "GUI: Chloe Roux").class("about-line");
 
             Label::new(cx, "Close")
